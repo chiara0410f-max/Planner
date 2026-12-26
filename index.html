@@ -73,12 +73,18 @@ section,.stats div{box-shadow:0 8px 24px #0000000a}
 .stats b{color:var(--ink)}
 form button{border-radius:99px;padding:8px 18px}
 #semana button{border-radius:16px}#semana .hoy{background:var(--ink);border-color:var(--ink);color:var(--card)}#semana .hoy small{color:var(--card)}
+#filtros{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#filtros button{border:1px solid var(--line);border-radius:99px}#filtros [aria-pressed=true]{background:#5c0f1c;color:#fff}
+#libros{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:14px}
+#libros article{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.tapa{aspect-ratio:2/3;border-radius:8px;background:#5c0f1c;color:#fbe9ef;display:grid;place-items:center;text-align:center;padding:8px;font:600 1.15rem 'Cormorant Garamond',Georgia,serif}
+#libros small{color:var(--soft)}#libros select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px}
+#libros .estrellas button{padding:0 1px;color:var(--rose)}
 </style>
 </head>
 <body>
 <div class="wrap">
 <nav id="menu" aria-label="Secciones"><strong>Mi 2027</strong>
-<a href="#inicio">Inicio</a><a href="#calendario">Calendario</a><a href="#habitos">Hábitos</a><a href="#facultad">Facultad</a><a href="#gym">Gym</a><a href="#idiomas">Idiomas</a><a href="#metas">Metas 2027</a>
+<a href="#inicio">Inicio</a><a href="#calendario">Calendario</a><a href="#habitos">Hábitos</a><a href="#biblioteca">Biblioteca</a><a href="#facultad">Facultad</a><a href="#gym">Gym</a><a href="#idiomas">Idiomas</a><a href="#metas">Metas 2027</a>
 </nav>
 <main>
 <header data-v="inicio"><h1 id="saludo">Hola, Chiara</h1><p id="hoy"></p></header>
@@ -97,6 +103,9 @@ form button{border-radius:99px;padding:8px 18px}
 </section>
 <section data-v="habitos"><h2>Mis hábitos</h2><p class="vacio">Marcá los que cumpliste hoy.</p><form id="fh"><input type="text" id="ih" aria-label="Nuevo hábito" placeholder="Nuevo hábito" maxlength="100"><button disabled>Agregar</button></form><ul id="habitos"></ul></section>
 <div data-v="inicio"><button id="copia" hidden style="border:1px solid var(--rose)">Descargar copia de seguridad</button> <label style="cursor:pointer;text-decoration:underline">Restaurar copia<input type="file" id="subir" accept=".json" hidden></label></div>
+<section data-v="biblioteca"><h2>Mi biblioteca</h2><p class="vacio" id="cuenta"></p><div id="filtros"></div>
+<form id="fl" style="flex-wrap:wrap"><input type="text" id="il" aria-label="Título" placeholder="Título del libro" maxlength="200"><input type="text" id="ia" aria-label="Autor" placeholder="Autor" maxlength="100"><button disabled>Agregar</button></form>
+<div id="libros"></div></section>
 <section id="pronto" hidden><h2 id="pt"></h2><p class="vacio">Esta sección la armamos en la próxima versión.</p></section>
 <section id="acceso" hidden><h2>Entrar</h2><p class="vacio">Iniciá sesión para sincronizar tus dispositivos.</p><form id="fa" style="flex-wrap:wrap"><input type="email" id="mail" aria-label="Mail" placeholder="Mail" autocomplete="username" required style="flex:1 1 180px;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><input type="password" id="clave" aria-label="Contraseña" placeholder="Contraseña" autocomplete="current-password" required style="flex:1 1 180px;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><button id="bentrar">Entrar</button></form></section>
 <p id="estado" role="status">Cargando tus datos…</p>
@@ -111,7 +120,7 @@ const mayus=s=>s[0].toUpperCase()+s.slice(1);
 const hoy=new Date();
 let sel=hoy.getFullYear()<2027?new Date(2027,0,1):hoy;
 let vista=new Date(sel.getFullYear(),sel.getMonth(),1);
-const datos={eventos:{},tareas:{},habitos:{}};
+const datos={eventos:{},tareas:{},habitos:{},libros:{}};
 let guardar;
 $('saludo').textContent=(hoy.getHours()<6||hoy.getHours()>=20?'Buenas noches':hoy.getHours()<13?'Buenos días':'Buenas tardes')+', Chiara';
 $('hoy').textContent=mayus(fecha(hoy,{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
@@ -139,7 +148,25 @@ function lista(el,tipo,filtro,vacio){
   el.replaceChildren(...filas.map(([id,v])=>item(tipo,id,v)));
   if(!filas.length){const p=document.createElement('li');p.className='vacio';p.textContent=vacio;el.append(p)}
 }
+let filtro='Todos';
+const filtros={Todos:()=>true,'Por leer':l=>l.estado==='Pendiente',Leyendo:l=>l.estado==='Leyendo','Leídos':l=>l.estado==='Terminado',Favoritos:l=>l.estrellas===5,'Este año':l=>(l.fin||'').includes(String(new Date().getFullYear()))};
+function el(tag,texto,clase){const e=document.createElement(tag);if(texto)e.textContent=texto;if(clase)e.className=clase;return e}
+function biblioteca(){
+  const todos=Object.entries(datos.libros);
+  $('filtros').replaceChildren(...Object.keys(filtros).map(n=>{const b=el('button',n);b.setAttribute('aria-pressed',n===filtro);b.onclick=()=>{filtro=n;biblioteca()};return b}));
+  const ver=todos.filter(([,l])=>filtros[filtro](l));
+  $('cuenta').textContent=`${ver.length} de ${todos.length} libros`;
+  $('libros').replaceChildren(...ver.map(([id,l])=>{
+    const a=el('article'),sel=el('select'),est=el('div','','estrellas');
+    for(const o of ['Pendiente','Leyendo','Terminado']){const x=el('option',o);x.selected=o===l.estado;sel.append(x)}
+    sel.setAttribute('aria-label','Estado de '+l.texto);sel.onchange=()=>guardar('libros',id,{...l,estado:sel.value});
+    for(let n=1;n<=5;n++){const b=el('button',n<=l.estrellas?'★':'☆');b.setAttribute('aria-label',n+' estrellas');b.onclick=()=>guardar('libros',id,{...l,estrellas:n});est.append(b)}
+    a.append(el('div',l.texto,'tapa'),el('strong',l.texto),el('small',l.autor),el('small',[l.genero,l.serie].filter(Boolean).join(' · ')),est,sel);
+    return a;
+  }));
+}
 function pintar(){
+  biblioteca();
   lista($('habitos'),'habitos',()=>true,'Sumá tu primer hábito.');
   const sem=[...Array(7)].map((_,i)=>new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()-(hoy.getDay()+6)%7+i));
   let total7=0;
@@ -208,12 +235,12 @@ $('subir').onchange=async e=>{
   try{
     const d=JSON.parse(await e.target.files[0].text());
     if(!d.eventos||!d.tareas)throw 0;
-    for(const t of ['eventos','tareas','habitos'])Object.assign(datos[t],d[t]);
-    for(const t of ['eventos','tareas','habitos'])for(const [id,v] of Object.entries(d[t]||{}))if(!await guardar(t,id,v))throw 0;estado('Copia restaurada.');
+    for(const t of ['eventos','tareas','habitos','libros'])Object.assign(datos[t],d[t]);
+    for(const t of ['eventos','tareas','habitos','libros'])for(const [id,v] of Object.entries(d[t]||{}))if(!await guardar(t,id,v))throw 0;estado('Copia restaurada.');
   }catch(x){estado('No se pudo restaurar esa copia.')}
   e.target.value='';
 };
-const tipos=['eventos','tareas','habitos'];
+const tipos=['eventos','tareas','habitos','libros'];
 const cache=()=>{try{localStorage.setItem('planner2027',JSON.stringify(datos))}catch(e){}};
 try{Object.assign(datos,JSON.parse(localStorage.getItem('planner2027'))||{})}catch(e){}
 pintar();
@@ -242,6 +269,11 @@ guardar=async(t,id,v)=>{
   }catch(e){estado('No se pudo guardar. Revisá la conexión.');pintar();return false}
 };
 async function entrar(){$('acceso').hidden=true;await cargar()}
+$('fl').onsubmit=async e=>{
+  e.preventDefault();
+  const texto=$('il').value.trim();if(!texto||!guardar)return;
+  if(await guardar('libros','n'+Date.now().toString(36),{texto,autor:$('ia').value.trim(),estado:'Pendiente',estrellas:0}))e.target.reset();
+};
 $('fa').onsubmit=async e=>{
   e.preventDefault();
   const {error}=await sb.auth.signInWithPassword({email:$('mail').value.trim(),password:$('clave').value});
