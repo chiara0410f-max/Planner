@@ -98,9 +98,11 @@ form button{border-radius:99px;padding:8px 18px}
 <section data-v="habitos"><h2>Mis hábitos</h2><p class="vacio">Marcá los que cumpliste hoy.</p><form id="fh"><input type="text" id="ih" aria-label="Nuevo hábito" placeholder="Nuevo hábito" maxlength="100"><button disabled>Agregar</button></form><ul id="habitos"></ul></section>
 <div data-v="inicio"><button id="copia" hidden style="border:1px solid var(--rose)">Descargar copia de seguridad</button> <label style="cursor:pointer;text-decoration:underline">Restaurar copia<input type="file" id="subir" accept=".json" hidden></label></div>
 <section id="pronto" hidden><h2 id="pt"></h2><p class="vacio">Esta sección la armamos en la próxima versión.</p></section>
+<section id="acceso" hidden><h2>Entrar</h2><p class="vacio">Iniciá sesión para sincronizar tus dispositivos.</p><form id="fa" style="flex-wrap:wrap"><input type="email" id="mail" aria-label="Mail" placeholder="Mail" autocomplete="username" required style="flex:1 1 180px;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><input type="password" id="clave" aria-label="Contraseña" placeholder="Contraseña" autocomplete="current-password" required style="flex:1 1 180px;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><button id="bentrar">Entrar</button></form></section>
 <p id="estado" role="status">Cargando tus datos…</p>
 </main>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const fecha=(d,o)=>d.toLocaleDateString('es-UY',o);
@@ -207,31 +209,52 @@ $('subir').onchange=async e=>{
     const d=JSON.parse(await e.target.files[0].text());
     if(!d.eventos||!d.tareas)throw 0;
     for(const t of ['eventos','tareas','habitos'])Object.assign(datos[t],d[t]);
-    localStorage.setItem('planner2027',JSON.stringify(datos));pintar();estado('Copia restaurada.');
+    for(const t of ['eventos','tareas','habitos'])for(const [id,v] of Object.entries(d[t]||{}))if(!await guardar(t,id,v))throw 0;estado('Copia restaurada.');
   }catch(x){estado('No se pudo restaurar esa copia.')}
   e.target.value='';
 };
-(async()=>{
-  if(!window.claude?.use)return local();
-  const espera=setTimeout(()=>estado('Está tardando en cargar. Probá recargar la página.'),10000);
+const tipos=['eventos','tareas','habitos'];
+const cache=()=>{try{localStorage.setItem('planner2027',JSON.stringify(datos))}catch(e){}};
+try{Object.assign(datos,JSON.parse(localStorage.getItem('planner2027'))||{})}catch(e){}
+pintar();
+const sb=window.supabase?.createClient('https://bsidwtjqdidtgbldspql.supabase.co','sb_publishable_Fa2E2wme0KCISCHJlxxWBQ_WVI7fz9p');
+async function escribir(filas){const {error}=await sb.from('items').upsert(filas);if(error)throw error}
+async function cargar(){
   try{
-    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
-    const uid=db&&user&&await user.id();
-    if(!uid){clearTimeout(espera);estado('Iniciá sesión en Claude para ver y guardar tus datos.');return}
-    const base=`data/users/${uid}/lists/`;
-    guardar=async(t,id,v)=>{
-      try{const d=db.doc(`${base}${t}/${id}`);await(v?d.set(v):d.delete());estado('Guardado')}
-      catch(e){estado('No se pudo guardar. Revisá la conexión y probá de nuevo.');pintar()}
-    };
-    const llegaron=new Set();
-    for(const t of ['eventos','tareas','habitos'])db.collection(base+t).onSnapshot(s=>{
-      datos[t]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
-      llegaron.add(t);
-      if(llegaron.size===3){clearTimeout(espera);listo();estado('Tus cambios se guardan solos.')}
-      pintar();
-    },()=>{clearTimeout(espera);estado('No se pudieron cargar tus datos. Recargá la página.')});
-  }catch(e){clearTimeout(espera);estado('No se pudieron cargar tus datos. Recargá la página.')}
-})();
+    let subido;try{subido=localStorage.getItem('planner2027-subido')}catch(e){}
+    if(!subido){
+      const filas=tipos.flatMap(tipo=>Object.entries(datos[tipo]||{}).map(([id,valor])=>({tipo,id,valor})));
+      if(filas.length)await escribir(filas);
+      try{localStorage.setItem('planner2027-subido','1')}catch(e){}
+    }
+    const {data,error}=await sb.from('items').select('tipo,id,valor');
+    if(error)throw error;
+    for(const t of tipos)datos[t]={};
+    for(const f of data)datos[f.tipo][f.id]=f.valor;
+    cache();pintar();listo();estado('Sincronizado.');
+  }catch(e){estado('No se pudo sincronizar. Revisá la conexión y recargá.')}
+}
+guardar=async(t,id,v)=>{
+  try{
+    if(v)await escribir({tipo:t,id,valor:v});
+    else{const {error}=await sb.from('items').delete().match({tipo:t,id});if(error)throw error}
+    v?datos[t][id]=v:delete datos[t][id];cache();estado('Guardado.');pintar();return true;
+  }catch(e){estado('No se pudo guardar. Revisá la conexión.');pintar();return false}
+};
+async function entrar(){$('acceso').hidden=true;await cargar()}
+$('fa').onsubmit=async e=>{
+  e.preventDefault();
+  const {error}=await sb.auth.signInWithPassword({email:$('mail').value.trim(),password:$('clave').value});
+  if(error)return estado('No se pudo entrar. Revisá el mail y la contraseña.');
+  entrar();
+};
+if(!sb)estado('No se pudo conectar. Revisá internet y recargá.');
+else sb.auth.getSession().then(({data})=>{
+  if(data.session)entrar();else{$('acceso').hidden=false;estado('')}
+});
+document.addEventListener('visibilitychange',async()=>{
+  if(!document.hidden&&sb&&(await sb.auth.getSession()).data.session)cargar();
+});
 </script>
 </body>
 </html>
