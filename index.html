@@ -429,5 +429,97 @@ document.addEventListener('visibilitychange',async()=>{
   if(!document.hidden&&sb&&(await sb.auth.getSession()).data.session)cargar();
 });
 </script>
+<script>
+(()=>{
+datos.config={};tipos.push('config');
+try{datos.config=JSON.parse(localStorage.getItem('planner2027')).config||{}}catch(e){}
+const nodo=h=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild};
+const BASE=[{id:'est',nombre:'Estudio',color:'#8fa8d8'},{id:'exa',nombre:'Exámenes',color:'#d9707f'},{id:'imp',nombre:'Fechas importantes',color:'#e3b25f'},{id:'per',nombre:'Personal',color:'#d9a0c0'}];
+const cats=()=>datos.config.categorias?.lista||BASE;
+const cat=v=>cats().find(c=>c.id===v.cat);
+const color=v=>cat(v)?.color||v.color||'#c9a9b4';
+const guardarCats=lista=>guardar&&guardar('config','categorias',{lista});
+const TEMAS={'Rosa':null,'Minimalista':['#ffffff','#ffffff','#222222','#6b6b6b','#555555','#f0f0f0','#e6e6e6'],'Elegante':['#f4efe8','#fffdf9','#2b2320','#736760','#8a6a45','#ede1d0','#e2d6c6'],'Oscuro':['#141213','#1e1b1c','#f3eeee','#b0a5a8','#d8a0b0','#3a2c31','#352e30']};
+const VARS=['--bg','--card','--ink','--soft','--rose','--blush','--line'];
+function tema(){const n=datos.config.tema?.nombre,t=TEMAS[n],r=document.documentElement;VARS.forEach((k,i)=>t?r.style.setProperty(k,t[i]):r.style.removeProperty(k));r.style.setProperty('--side',t?t[1]:'');r.style.colorScheme=t?(n==='Oscuro'?'dark':'light'):''}
+
+document.head.append(nodo(`<style>.extra{display:flex;flex-wrap:wrap;gap:6px;width:100%}.extra>*,.cfg{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px;min-width:0;flex:1 1 120px}
+#fe,#ft{flex-wrap:wrap}#ec{display:none}.punto{width:12px;height:12px;border-radius:50%;flex:none}.hecho,.days em.hecho{text-decoration:line-through;opacity:.55}
+#semana>div{border:1px solid var(--line);border-radius:14px;padding:6px;min-height:100px;min-width:0}#semana>div.hoy{border:2px solid var(--rose)}#semana .it{display:block;width:100%;text-align:left;font-size:.75rem;padding:2px 4px;margin-top:4px;border-radius:6px;color:#1f1b1c;overflow-wrap:anywhere}#anio progress{width:100%;accent-color:var(--rose)}</style>`));
+
+document.querySelector('header').append(nodo('<div id="anio"><progress max="100"></progress><small></small></div>'));
+const semanaSec=$('semana').parentElement;
+semanaSec.before(nodo('<section data-v="inicio"><h2>Clima</h2><p class="vacio" id="clima">Activalo para ver el tiempo donde estás.</p><button id="verclima" style="border:1px solid var(--line)">Usar mi ubicación</button></section>'));
+semanaSec.append(nodo('<p class="vacio">📅 evento · 📝 tarea. Tocá uno para tacharlo.</p>'));
+const tsec=$('tareas').parentElement;tsec.querySelector('h2').textContent='Tareas de la semana y generales';
+tsec.before(nodo('<section data-v="inicio"><h2>To do de hoy</h2><ul id="todo"></ul></section>'));
+$('eventos').after(nodo('<ul id="tdia"></ul>'));
+for(const f of ['fe','ft'])$(f).append(nodo(`<div class="extra">${f==='ft'?'<input type="date" name="fecha" aria-label="Fecha (opcional)">':''}<select name="cat" aria-label="Categoría"></select><input type="time" name="hora" aria-label="Hora (opcional)"><input type="text" name="lugar" placeholder="Lugar (opcional)" aria-label="Lugar"></div>`));
+$('menu').append(nodo('<a href="#ajustes">Configuración</a>'));
+$('pronto').before(nodo(`<section data-v="ajustes" hidden><h2>Configuración</h2><h3>Tema</h3><div id="temas" class="extra"></div><h3>Categorías</h3><ul id="cats"></ul><form id="fc"><input type="text" id="ic" placeholder="Ej.: Estudio · Parciales" aria-label="Nueva categoría" maxlength="40"><input type="color" id="cc" value="#9cc5a1" aria-label="Color"><button>Agregar</button></form></section>`));
+$('fc').onsubmit=async e=>{e.preventDefault();const n=$('ic').value.trim();if(n&&await guardarCats([...cats(),{id:'c'+Date.now().toString(36),nombre:n,color:$('cc').value}]))$('ic').value=''};
+
+for(const [f,i,tipo] of [['fe','ie','eventos'],['ft','it','tareas']])$(f).onsubmit=async e=>{
+  e.preventDefault();const F=$(f),texto=$(i).value.trim();if(!texto||!guardar)return;
+  const x=n=>F.querySelector(`[name=${n}]`)?.value||'';
+  const v={texto,cat:x('cat'),hora:x('hora'),lugar:x('lugar').trim(),hecha:false};
+  if(tipo==='eventos')v.dia=clave(sel);else if(x('fecha'))v.dia=clave(new Date(x('fecha')+'T00:00'));
+  if(await guardar(tipo,Date.now().toString(36)+Math.random().toString(36).slice(2,6),v)!==false)F.reset();
+};
+
+const viejo=item;
+item=(tipo,id,v)=>{
+  if(tipo!=='eventos'&&tipo!=='tareas')return viejo(tipo,id,v);
+  const li=nodo('<li><input type="checkbox"><i class="punto"></i><span></span><button>×</button></li>'),[c,p,s,x]=li.children;
+  c.checked=!!v.hecha;c.setAttribute('aria-label','Hecho: '+v.texto);c.onchange=()=>guardar(tipo,id,{...v,hecha:c.checked});
+  p.style.background=color(v);s.textContent=(tipo==='eventos'?'📅 ':'📝 ')+v.texto;li.className=v.hecha?'done':'';
+  const det=[v.dia&&v.dia.split('-').reverse().slice(0,2).join('/'),v.hora,v.lugar,cat(v)?.nombre].filter(Boolean).join(' · ');
+  if(det){const d=document.createElement('small');d.style.display='block';d.textContent=det;s.append(d)}
+  x.setAttribute('aria-label','Borrar '+v.texto);x.onclick=()=>guardar(tipo,id,null);return li;
+};
+const delDia=k=>['eventos','tareas'].flatMap(t=>Object.entries(datos[t]).filter(([,v])=>v.dia===k).map(([id,v])=>({t,id,v}))).sort((a,b)=>(a.v.hora||'99').localeCompare(b.v.hora||'99'));
+const etiqueta=({t,v})=>(t==='eventos'?'📅 ':'📝 ')+(v.hora?v.hora+' ':'')+v.texto;
+
+const pintarViejo=pintar;
+pintar=()=>{
+  pintarViejo();tema();
+  const hk=clave(hoy),dia=k=>new Date(...k.split('-').map((n,i)=>i===1?n-1:+n));
+  const esHoy=v=>!v.dia||v.dia===hk||(!v.hecha&&dia(v.dia)<dia(hk));
+  lista($('todo'),'tareas',esHoy,'Nada pendiente para hoy.');
+  lista($('tareas'),'tareas',v=>!esHoy(v),'Sin tareas con otras fechas.');
+  lista($('tdia'),'tareas',v=>v.dia===clave(sel),'Sin tareas este día.');
+  const lun=new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()-(hoy.getDay()+6)%7);
+  $('semana').replaceChildren(...[0,1,2,3,4,5,6].map(i=>{
+    const d=new Date(lun.getFullYear(),lun.getMonth(),lun.getDate()+i),k=clave(d),caja=document.createElement('div'),cab=document.createElement('button');
+    cab.textContent=mayus(fecha(d,{weekday:'short',day:'numeric'}));cab.onclick=()=>{sel=d;vista=new Date(d.getFullYear(),d.getMonth(),1);pintar();location.hash='calendario'};
+    caja.className=k===hk?'hoy':'';caja.append(cab);
+    for(const o of delDia(k)){const b=document.createElement('button');b.className='it'+(o.v.hecha?' hecho':'');b.style.background=color(o.v)+'99';b.style.color='var(--ink)';b.textContent=etiqueta(o);b.onclick=()=>guardar(o.t,o.id,{...o.v,hecha:!o.v.hecha});caja.append(b)}
+    return caja;
+  }));
+  $('cal').querySelectorAll(':scope>button').forEach((b,i)=>{
+    b.querySelectorAll('em').forEach(e=>e.remove());
+    for(const o of delDia(clave(new Date(vista.getFullYear(),vista.getMonth(),i+1)))){const m=document.createElement('em');m.textContent=etiqueta(o);m.style.background=color(o.v);m.style.color='#1f1b1c';if(o.v.hecha)m.className='hecho';b.append(m)}
+  });
+  for(const s of document.querySelectorAll('select[name=cat]')){const a=s.value;s.replaceChildren(new Option('Sin categoría',''),...cats().map(c=>new Option(c.nombre,c.id)));s.value=a}
+  $('temas').replaceChildren(...Object.keys(TEMAS).map(n=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',n===(datos.config.tema?.nombre||'Rosa'));if(n===(datos.config.tema?.nombre||'Rosa'))b.style.borderColor='var(--ink)';b.onclick=()=>guardar&&guardar('config','tema',{nombre:n});return b}));
+  $('cats').replaceChildren(...cats().map(c=>{const li=nodo('<li><input type="color"><span></span><button>×</button></li>'),[col,s,x]=li.children;col.value=c.color;col.setAttribute('aria-label','Color de '+c.nombre);col.onchange=()=>guardarCats(cats().map(o=>o.id===c.id?{...o,color:col.value}:o));s.textContent=c.nombre;x.setAttribute('aria-label','Borrar '+c.nombre);x.onclick=()=>guardarCats(cats().filter(o=>o.id!==c.id));return li}));
+  const a=new Date(hoy.getFullYear(),0,1),p=Math.round((hoy-a)/(new Date(hoy.getFullYear()+1,0,1)-a)*100);
+  document.querySelector('#anio progress').value=p;document.querySelector('#anio small').textContent=`Ya pasó el ${p} % de ${hoy.getFullYear()}`;
+};
+
+async function clima(pos){
+  try{
+    const {latitude:la,longitude:lo}=pos.coords;
+    const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=1`)).json();
+    const c=d.current.weather_code,cielo=c===0?'☀️ Despejado':c<4?'⛅ Algo nublado':c<50?'🌫️ Niebla':c<70?'🌧️ Lluvia':c<80?'❄️ Nieve':c<95?'🌦️ Chaparrones':'⛈️ Tormenta',y=d.daily;
+    $('clima').textContent=`${cielo}, ${Math.round(d.current.temperature_2m)} °C · mín. ${Math.round(y.temperature_2m_min[0])}° / máx. ${Math.round(y.temperature_2m_max[0])}° · lluvia ${y.precipitation_probability_max[0]} % · 🌅 ${y.sunrise[0].slice(11)} · 🌇 ${y.sunset[0].slice(11)} (Open-Meteo)`;
+    $('verclima').hidden=true;try{localStorage.setItem('planner-clima','1')}catch(e){}
+  }catch(e){$('clima').textContent='No se pudo cargar el clima. Probá más tarde.'}
+}
+const pedir=()=>navigator.geolocation.getCurrentPosition(clima,()=>$('clima').textContent='No tengo permiso para usar tu ubicación. Podés activarlo en los ajustes del navegador.');
+$('verclima').onclick=pedir;try{if(localStorage.getItem('planner-clima'))pedir()}catch(e){}
+ruta();pintar();
+})();
+</script>
 </body>
 </html>
