@@ -704,5 +704,53 @@ function pintarExtra(){
 const antes=pintar;pintar=()=>{antes();pintarExtra()};pintar();ruta();
 })();
 </script>
+<script>
+(()=>{
+datos.finanzas={};tipos.push('finanzas');try{datos.finanzas=JSON.parse(localStorage.getItem('planner2027')).finanzas||{}}catch(e){}
+document.querySelector('#menu a[href="#ajustes"]').insertAdjacentHTML('beforebegin','<a href="#finanzas">Finanzas</a>');
+$('pronto').insertAdjacentHTML('beforebegin','<section data-v="finanzas" class="caja" hidden><h2>Finanzas</h2><div id="fin"></div></section>');
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto)e.textContent=texto;return Object.assign(e,p)};
+const nuevo=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const G=(id,v)=>guardar&&guardar('finanzas',id,v);
+const plata=n=>'$ '+Number(n||0).toLocaleString('es-UY');
+const hoyIso=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const corta=t=>t.split('-').reverse().join('/');
+const siguiente=(f,dia)=>{const [a,m]=f.split('-').map(Number),d=new Date(Date.UTC(a,m,1)),tope=new Date(Date.UTC(a,m+1,0)).getUTCDate();d.setUTCDate(Math.min(dia,tope));return d.toISOString().slice(0,10)};
+const inp=(ph,type='text',extra={})=>E('input',null,{type,placeholder:ph,ariaLabel:ph,required:true,...extra});
+function form(caja,campos,boton,fn){const f=E('form');f.append(...campos,E('button',boton,{className:'b'}));f.onsubmit=async e=>{e.preventDefault();if(await fn()!==false)f.reset()};caja.append(f)}
+function fila(ul,texto,...botones){const li=E('li');li.append(E('span',texto),...botones);ul.append(li)}
+const borrar=(id,n)=>E('button','×',{type:'button',ariaLabel:'Borrar '+n,onclick:()=>{if(confirm('¿Borrar '+n+'?'))G(id,null)}});
+const de=t=>Object.entries(datos.finanzas).filter(([,v])=>v.t===t);
+let firma='';
+function fin(){
+  const nueva=JSON.stringify(datos.finanzas);if(nueva===firma)return;firma=nueva;
+  const c=$('fin');c.replaceChildren();
+  const base={cgastos:{nombre:'Tarjeta de gastos'},cefectivo:{nombre:'Efectivo'},cahorros:{nombre:'Tarjeta de ahorros'}};
+  for(const [id,v] of de('cuenta'))base[id]=v;
+  c.append(E('h3','Mi plata'),E('p','Total: '+plata(Object.values(base).reduce((s,v)=>s+Number(v.monto||0),0))));
+  const cu=E('ul');
+  for(const [id,v] of Object.entries(base)){
+    const i=E('input',null,{type:'number',step:'any',value:v.monto??'',placeholder:'0',ariaLabel:'Saldo de '+v.nombre});i.style.width='130px';
+    i.onchange=()=>G(id,{t:'cuenta',nombre:v.nombre,monto:+i.value});fila(cu,v.nombre,i);
+  }
+  c.append(cu);
+  c.append(E('h3','Pagos obligatorios'));
+  const pa=E('ul');
+  for(const [id,v] of de('pago').sort(([,a],[,b])=>!!a.pagado-!!b.pagado||a.fecha.localeCompare(b.fecha))){
+    const b=E('button',v.pagado?'Deshacer':'Pagado',{type:'button',className:'b'});
+    b.onclick=()=>G(id,v.mensual?{...v,fecha:siguiente(v.fecha,v.dia),ultimo:hoyIso()}:{...v,pagado:!v.pagado});
+    const estadoPago=v.pagado?'✓ pagado':v.fecha<hoyIso()?'⚠️ vencido':'vence';
+    fila(pa,`${v.texto} · ${plata(v.monto)} · ${estadoPago} ${corta(v.fecha)}${v.mensual?' · cada mes':''}${v.ultimo?' · último pago '+corta(v.ultimo):''}`,b,borrar(id,v.texto));
+  }
+  const n=inp('Qué tengo que pagar'),m=inp('Monto','number',{min:0,step:'any'}),f=inp('Fecha','date'),r=E('input',null,{type:'checkbox'}),l=E('label',' Se repite cada mes');l.prepend(r);
+  c.append(pa);form(c,[n,m,f,l],'Agregar pago',()=>G('p'+nuevo(),{t:'pago',texto:n.value.trim(),monto:+m.value,fecha:f.value,dia:+f.value.slice(8),mensual:r.checked}));
+  c.append(E('h3','Gastos grandes'));
+  const ga=E('ul');for(const [id,v] of de('gasto').sort(([,a],[,b])=>b.fecha.localeCompare(a.fecha)))fila(ga,`${corta(v.fecha)} · ${v.texto} · ${plata(v.monto)}`,borrar(id,v.texto));
+  const q=inp('Qué compré'),mm=inp('Monto','number',{min:0,step:'any'}),ff=inp('Fecha','date',{value:hoyIso()});
+  c.append(ga);form(c,[q,mm,ff],'Agregar gasto',()=>G('g'+nuevo(),{t:'gasto',texto:q.value.trim(),monto:+mm.value,fecha:ff.value}));
+}
+const antes=pintar;pintar=()=>{antes();fin()};pintar();ruta();
+})();
+</script>
 </body>
 </html>
