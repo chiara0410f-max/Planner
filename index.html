@@ -650,5 +650,59 @@ $('fe').onsubmit=async e=>{e.preventDefault();const F=$('fe'),x=n=>F.querySelect
 const antes=pintar;pintar=()=>{antes();const sm=$('fe').querySelector('[name=mat]'),va=sm.value;sm.replaceChildren(new Option('Sin materia',''),...materias().map(([id,x])=>new Option(x.nombre,id)));sm.value=va;fac()};pintar();ruta();
 })();
 </script>
+<script>
+(()=>{
+for(const t of ['idiomas','metas']){datos[t]={};tipos.push(t);try{datos[t]=JSON.parse(localStorage.getItem('planner2027'))[t]||{}}catch(e){}}
+document.querySelector('#menu a[href="#gym"]')?.remove();
+document.head.insertAdjacentHTML('beforeend',`<style>.caja input,.caja select,.caja textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px;min-width:0;max-width:100%}.caja input[type=checkbox]{width:18px;height:18px}.caja form{flex-wrap:wrap}.caja .b{border:1px solid var(--line)}.caja textarea{width:100%}#vision{columns:3 130px;column-gap:8px;margin-top:10px}#vision figure{margin:0 0 8px;break-inside:avoid;position:relative}#vision img{width:100%;display:block;border-radius:12px}#vision button{position:absolute;top:4px;right:4px;background:var(--card)}</style>`);
+$('pronto').insertAdjacentHTML('beforebegin','<section data-v="idiomas" class="caja" hidden><h2>Idiomas</h2><div id="idi"></div></section><section data-v="metas" class="caja" hidden><h2>Metas 2027</h2><div id="met"></div></section>');
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto)e.textContent=texto;return Object.assign(e,p)};
+const nuevo=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const G=(t,id,v)=>guardar&&guardar(t,id,v);
+function lista(caja,tipo,filtro,extra,marcable){
+  const ul=E('ul');
+  for(const [id,v] of Object.entries(datos[tipo]).filter(([,v])=>filtro(v))){
+    const li=E('li',null,{className:v.hecha?'done':''});
+    if(marcable)li.append(E('input',null,{type:'checkbox',checked:!!v.hecha,onchange:e=>G(tipo,id,{...v,hecha:e.target.checked})}));
+    li.append(E('span',extra(v)),E('button','×',{type:'button',ariaLabel:'Borrar',onclick:()=>G(tipo,id,null)}));ul.append(li);
+  }
+  caja.append(ul);
+}
+function form(caja,campos,boton,alGuardar){
+  const f=E('form');f.append(...campos,E('button',boton,{className:'b'}));
+  f.onsubmit=async e=>{e.preventDefault();if(await alGuardar()!==false)f.reset()};caja.append(f);
+}
+const IDIOMAS=[['en','Inglés','C1',['Lunes: listening (podcast o serie en inglés, 30 min)','Miércoles: reading y vocabulario nuevo','Viernes: speaking y writing (grabarte y escribir un texto corto)']],['pt','Portugués','A2',['Martes: pronunciación y frases básicas','Jueves: gramática simple y escuchar una canción o video']]];
+let firma='';
+function pintarExtra(){
+  const nueva=JSON.stringify([datos.idiomas,datos.metas]);if(nueva===firma)return;firma=nueva;
+  const i=$('idi');i.replaceChildren();
+  for(const [k,nombre,meta,plan] of IDIOMAS){
+    i.append(E('h3',`${nombre} · meta ${meta}`));
+    const niv=E('select');niv.append(...['Sin definir','Desde cero','A1','A2','B1','B2','C1'].map(n=>new Option(n)));niv.value=datos.idiomas['n'+k]?.nivel||'Sin definir';niv.onchange=()=>G('idiomas','n'+k,{nivel:niv.value});
+    const l=E('label','Mi nivel hoy: ');l.append(niv);i.append(l);
+    const d=E('details');d.append(E('summary','Plan semanal sugerido'),...plan.map(p=>E('p',p)));i.append(d);
+    const t=E('input',null,{placeholder:'Palabra, link u objetivo',required:true,ariaLabel:'Nuevo en '+nombre}),s=E('select');s.append(...['Objetivo','Vocabulario','Recurso'].map(n=>new Option(n)));
+    for(const tipo of ['Objetivo','Vocabulario','Recurso']){const f=v=>v.idioma===k&&v.tipo===tipo;if(Object.values(datos.idiomas).some(f)){i.append(E('strong',tipo));lista(i,'idiomas',f,v=>v.texto,tipo==='Objetivo')}}
+    form(i,[s,t],'Agregar',()=>G('idiomas',nuevo(),{idioma:k,tipo:s.value,texto:t.value.trim()}));
+  }
+  i.append(E('p'),E('button','Sumar el estudio a mis hábitos',{className:'b',onclick:async()=>{
+    for(const [texto,dow] of [['Estudiar inglés',[0,2,4]],['Estudiar portugués',[1,3]]])if(!Object.values(datos.habitos).some(h=>h.texto===texto))await G('habitos',nuevo(),{texto,dias:[],dow});
+    estado('Listo, ya están en Hábitos.')}}));
+  const m=$('met');m.replaceChildren();
+  const AREAS=['Facultad','Idiomas','Personal','Salud','Trabajo y dinero','Viajes y diversión'];
+  const todas=Object.values(datos.metas).filter(v=>v.texto),hechas=todas.filter(v=>v.hecha).length;
+  m.append(E('p',`${hechas} de ${todas.length} metas cumplidas`,{className:'vacio'}),E('progress',null,{max:todas.length||1,value:hechas}));
+  const t=E('input',null,{placeholder:'Mi meta',required:true,ariaLabel:'Meta'}),a=E('select'),cuando=E('input',null,{placeholder:'¿Para cuándo?',ariaLabel:'Para cuándo'});a.append(...AREAS.map(n=>new Option(n)));
+  form(m,[a,t,cuando],'Agregar meta',()=>G('metas',nuevo(),{area:a.value,texto:t.value.trim(),cuando:cuando.value.trim()}));
+  for(const area of AREAS)if(todas.some(v=>v.area===area)){m.append(E('h3',area));lista(m,'metas',v=>v.area===area,v=>v.texto+(v.cuando?' · '+v.cuando:''),true)}
+  const inp=E('input',null,{type:'file',accept:'image/*',multiple:true,hidden:true}),lab=E('label','+ Agregar fotos',{className:'b'}),g=E('div',null,{id:'vision'});lab.style.cssText='cursor:pointer;border-radius:10px;padding:6px 10px';lab.append(inp);
+  inp.onchange=async()=>{for(const a of [...inp.files])try{const im=await createImageBitmap(a),k=Math.min(1,700/Math.max(im.width,im.height)),c=E('canvas',null,{width:im.width*k,height:im.height*k});c.getContext('2d').drawImage(im,0,0,c.width,c.height);await G('metas','v'+nuevo(),{src:c.toDataURL('image/jpeg',.8)})}catch(e){estado('No se pudo usar una de las fotos.')}};
+  for(const [id,v] of Object.entries(datos.metas).filter(([,v])=>v.src)){const f=E('figure');f.append(E('img',null,{src:v.src,alt:'Foto del vision board'}),E('button','×',{ariaLabel:'Quitar foto',onclick:()=>G('metas',id,null)}));g.append(f)}
+  m.append(E('h3','Mi vision board'),lab,g);
+}
+const antes=pintar;pintar=()=>{antes();pintarExtra()};pintar();ruta();
+})();
+</script>
 </body>
 </html>
