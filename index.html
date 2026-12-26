@@ -84,6 +84,10 @@ form button{border-radius:99px;padding:8px 18px}
 #fotos img{width:100%;height:100%;object-fit:cover}
 #libros progress{width:100%;accent-color:#5c0f1c}
 img.tapa{width:100%;object-fit:cover;padding:0}.subirtapa{cursor:pointer;text-align:center;border:1px solid var(--line);border-radius:99px;padding:3px;font-size:.85rem}
+dialog{width:min(440px,92vw);max-height:85vh;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);padding:18px}
+dialog::backdrop{background:#0008}dialog form{display:flex;flex-direction:column;gap:10px;margin:0}dialog label{display:flex;flex-direction:column;font-size:.9rem;color:var(--soft)}
+dialog input,dialog textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px;min-width:0}
+dialog form button{background:none;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -191,8 +195,31 @@ function biblioteca(){
       campo('Total de páginas',l.paginas,n=>({paginas:n,pct:n&&l.pagina?Math.min(100,Math.round(l.pagina/n*100)):l.pct??null}));
       campo('o porcentaje',pct,n=>{const p=Math.min(n,100);return{pct:p,pagina:total?Math.round(total*p/100):l.pagina??null}});
     }
+    const ver=el('button','Ver ficha','subirtapa');ver.onclick=()=>ficha(id);a.append(ver);
     return a;
   }));
+}
+const MESES='enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+function iso(t){const m=/(\d+) de (\w+) de (\d{4})/.exec(t||'');return m?`${m[3]}-${String(MESES.indexOf(m[2])+1).padStart(2,'0')}-${m[1].padStart(2,'0')}`:t||''}
+function ficha(id){
+  const l=datos.libros[id],dlg=el('dialog'),f=el('form'),campos={};
+  f.method='dialog';f.append(el('h2',l.texto),el('small',l.autor));
+  for(const [k,nombre,tipo] of [['inicio','Fecha en que lo empecé','date'],['fin','Fecha en que lo terminé','date'],['formato','Formato'],['paginas','Total de páginas','number'],['genero','Género'],['serie','Serie'],['lugar','Lugar en la saga'],['editorial','Editorial'],['experiencia','Experiencia'],['prioridad','Prioridad'],['notas','Mi reseña y notas','area']]){
+    const c=el('label',nombre),i=el(tipo==='area'?'textarea':'input');
+    if(tipo==='area')i.rows=4;else i.type=tipo||'text';
+    i.value=tipo==='date'?iso(l[k]):l[k]??'';campos[k]=i;c.append(i);f.append(c);
+  }
+  const dias=el('small');
+  const contar=()=>{const n=(Date.parse(campos.fin.value)-Date.parse(campos.inicio.value))/864e5;dias.textContent=n>=0?'Duración de lectura: '+n+' días':''};
+  campos.inicio.onchange=campos.fin.onchange=contar;contar();
+  const ok=el('button','Guardar','subirtapa'),no=el('button','Cerrar','subirtapa');no.type='button';no.onclick=()=>dlg.close();
+  f.append(dias,ok,no);
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const v={...datos.libros[id]};for(const k in campos)v[k]=campos[k].value;
+    if(await guardar('libros',id,v))dlg.close();else dias.textContent='No se pudo guardar. Probá de nuevo.';
+  };
+  dlg.onclose=()=>dlg.remove();dlg.append(f);document.body.append(dlg);dlg.showModal();
 }
 function pintar(){
   biblioteca();
@@ -264,8 +291,7 @@ $('subir').onchange=async e=>{
   try{
     const d=JSON.parse(await e.target.files[0].text());
     if(!d.eventos||!d.tareas)throw 0;
-    for(const t of ['eventos','tareas','habitos','libros','fotos'])Object.assign(datos[t],d[t]);
-    for(const t of ['eventos','tareas','habitos','libros','fotos'])for(const [id,v] of Object.entries(d[t]||{}))if(!await guardar(t,id,v))throw 0;estado('Copia restaurada.');
+    for(const t of ['eventos','tareas','habitos','libros','fotos'])for(const [id,v] of Object.entries(d[t]||{}))if(!await guardar(t,id,t==='libros'?{...v,...datos.libros[id]}:v))throw 0;estado('Copia restaurada.');
   }catch(x){estado('No se pudo restaurar esa copia.')}
   e.target.value='';
 };
