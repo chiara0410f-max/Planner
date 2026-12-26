@@ -96,6 +96,9 @@ input[type=color]{width:38px;height:38px;border:0;background:none;padding:0;flex
 #estante{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px 3px;margin-top:14px;padding:0 8px;background:repeating-linear-gradient(transparent 0 222px,#8a5a3b 222px 232px);row-gap:12px}#estante[hidden],#libros[hidden]{display:none}
 #estante button{color:#fff;writing-mode:vertical-rl;padding:8px 2px;border-radius:4px 4px 0 0;font:600 .9rem 'Cormorant Garamond',Georgia,serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-bottom:0}
 .carpeta{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card);box-shadow:0 8px 20px #0000000d;display:flex;flex-direction:column}.carpeta>button{padding:0;text-align:left}.carpeta .img{height:110px}.carpeta strong{display:block;padding:10px 12px;font:600 1.25rem 'Cormorant Garamond',serif}.carpeta label{font-size:.75rem;color:var(--soft);padding:0 12px 8px;cursor:pointer}
+#fin li{flex-wrap:wrap}#fin li input[type=number]{width:180px!important;height:48px;font-size:1.35rem;padding:8px 12px}#fin li span{font-size:1.05rem}
+li input.saldo{width:170px;max-width:55%;height:auto;font-size:1.25rem;padding:8px 10px;text-align:right}
+li.compra{flex-wrap:wrap}li.compra>strong{flex:1;min-width:0}li.compra>progress{width:100%;accent-color:var(--rose)}li.compra>span,li.compra>label{flex:1 1 100%}
 </style>
 </head>
 <body>
@@ -730,10 +733,21 @@ function fin(){
   c.append(E('h3','Mi plata'),E('p','Total: '+plata(Object.values(base).reduce((s,v)=>s+Number(v.monto||0),0))));
   const cu=E('ul');
   for(const [id,v] of Object.entries(base)){
-    const i=E('input',null,{type:'number',step:'any',value:v.monto??'',placeholder:'0',ariaLabel:'Saldo de '+v.nombre});i.style.width='130px';
+    const i=E('input',null,{type:'number',step:'any',value:v.monto??'',placeholder:'0',ariaLabel:'Saldo de '+v.nombre});i.className='saldo';
     i.onchange=()=>G(id,{t:'cuenta',nombre:v.nombre,monto:+i.value});fila(cu,v.nombre,i);
   }
   c.append(cu);
+  c.append(E('h3','Futuras compras'));
+  const co=E('ul');
+  for(const [id,v] of de('compra')){
+    const li=E('li',null,{className:'compra'}),junta=Number(v.junta||0),pct=Math.min(100,Math.round(junta/v.precio*100)||0);
+    const i=E('input',null,{type:'number',min:0,step:'any',value:junta,className:'saldo',ariaLabel:'Ahorrado para '+v.texto});
+    i.onchange=()=>G(id,{...v,junta:+i.value});
+    const l=E('label','Llevo ahorrado $ ');l.append(i);
+    li.append(E('strong',`${v.texto} · ${plata(v.precio)}`),borrar(id,v.texto),E('progress',null,{max:100,value:pct}),E('span',pct>=100?'¡Ya juntaste lo necesario!':`${pct} % · te faltan ${plata(v.precio-junta)}`),l);co.append(li);
+  }
+  const cn=inp('Qué quiero comprar'),cp=inp('Precio','number',{min:1,step:'any'});
+  c.append(co);form(c,[cn,cp],'Agregar compra',()=>G('w'+nuevo(),{t:'compra',texto:cn.value.trim(),precio:+cp.value,junta:0}));
   c.append(E('h3','Pagos obligatorios'));
   const pa=E('ul');
   for(const [id,v] of de('pago').sort(([,a],[,b])=>!!a.pagado-!!b.pagado||a.fecha.localeCompare(b.fecha))){
