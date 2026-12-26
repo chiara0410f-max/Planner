@@ -95,6 +95,7 @@ input[type=color]{width:38px;height:38px;border:0;background:none;padding:0;flex
 #vistas{display:flex;gap:6px;margin-top:10px}#grafica progress{display:block;width:100%;accent-color:var(--rose)}
 #estante{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px 3px;margin-top:14px;padding:0 8px;background:repeating-linear-gradient(transparent 0 222px,#8a5a3b 222px 232px);row-gap:12px}#estante[hidden],#libros[hidden]{display:none}
 #estante button{color:#fff;writing-mode:vertical-rl;padding:8px 2px;border-radius:4px 4px 0 0;font:600 .9rem 'Cormorant Garamond',Georgia,serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-bottom:0}
+.carpeta{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card);box-shadow:0 8px 20px #0000000d;display:flex;flex-direction:column}.carpeta>button{padding:0;text-align:left}.carpeta .img{height:110px}.carpeta strong{display:block;padding:10px 12px;font:600 1.25rem 'Cormorant Garamond',serif}.carpeta label{font-size:.75rem;color:var(--soft);padding:0 12px 8px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -264,13 +265,17 @@ function vistas(){
   for(let n=1;n<=total;n++){
     const d=new Date(mesL.getFullYear(),mesL.getMonth(),n),k=clave(d),isoD=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(n).padStart(2,'0')}`;
     const c=el('button',String(n));
+    const hoyIso=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
     for(const [id,l] of Object.entries(datos.libros)){
-      const ini=iso(l.inicio)===isoD,fin=iso(l.fin)===isoD;
-      if(ini||fin||(l.dias||[]).includes(k)){const chip=el('em',(fin?'✓ ':ini?'▶ ':'')+l.texto);chip.style.cssText='background:#5c0f1c;color:#fff';c.append(chip);c.onclick=()=>ficha(id)}
+      const ini=iso(l.inicio),fin=iso(l.fin)||(l.estado==='Leyendo'?hoyIso:'');
+      if((ini&&fin&&isoD>=ini&&isoD<=fin)||(l.dias||[]).includes(k)){
+        const m=el(l.portada?'img':'em',l.portada?'':l.texto,'mini');if(l.portada){m.src=l.portada;m.alt=l.texto}
+        m.title=l.texto;m.onclick=()=>ficha(id);c.append(m);
+      }
     }
     g.append(c);
   }
-  caja.replaceChildren(top,g,el('p','▶ empezado · ✓ terminado · los demás son días marcados como leídos','vacio'));
+  caja.replaceChildren(top,g,el('p','Cada libro aparece desde que lo empezaste hasta que lo terminaste (o hasta hoy, si lo estás leyendo).','vacio'));
 }
 function grafica(){
   const filas=Object.entries(datos.habitos).map(([id,h])=>{
@@ -510,15 +515,139 @@ pintar=()=>{
 async function clima(pos){
   try{
     const {latitude:la,longitude:lo}=pos.coords;
-    const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=1`)).json();
+    const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=1`)).json();
     const c=d.current.weather_code,cielo=c===0?'☀️ Despejado':c<4?'⛅ Algo nublado':c<50?'🌫️ Niebla':c<70?'🌧️ Lluvia':c<80?'❄️ Nieve':c<95?'🌦️ Chaparrones':'⛈️ Tormenta',y=d.daily;
-    $('clima').textContent=`${cielo}, ${Math.round(d.current.temperature_2m)} °C · mín. ${Math.round(y.temperature_2m_min[0])}° / máx. ${Math.round(y.temperature_2m_max[0])}° · lluvia ${y.precipitation_probability_max[0]} % · 🌅 ${y.sunrise[0].slice(11)} · 🌇 ${y.sunset[0].slice(11)} (Open-Meteo)`;
+    const h=d.hourly,i0=h.time.findIndex(t=>t>=d.current.time.slice(0,13)),lluvia=Math.max(0,...h.precipitation_probability.slice(Math.max(i0,0)));
+    const [icono,...txt]=cielo.split(' '),g=n=>Math.round(n)+'°';
+    $('clima').className='tiempo';
+    $('clima').innerHTML=`<span class="ico">${icono}</span><span><b>${g(d.current.temperature_2m)}</b>${txt.join(' ')}</span><span>↓ ${g(y.temperature_2m_min[0])} ↑ ${g(y.temperature_2m_max[0])}</span><span>💧 ${lluvia} %<small>lo que queda de hoy</small></span><span>🌅 ${y.sunrise[0].slice(11)}<br>🌇 ${y.sunset[0].slice(11)}</span><small class="fuente">Pronóstico: Open-Meteo, un servicio gratuito del clima</small>`;
     $('verclima').hidden=true;try{localStorage.setItem('planner-clima','1')}catch(e){}
   }catch(e){$('clima').textContent='No se pudo cargar el clima. Probá más tarde.'}
 }
 const pedir=()=>navigator.geolocation.getCurrentPosition(clima,()=>$('clima').textContent='No tengo permiso para usar tu ubicación. Podés activarlo en los ajustes del navegador.');
 $('verclima').onclick=pedir;try{if(localStorage.getItem('planner-clima'))pedir()}catch(e){}
 ruta();pintar();
+})();
+</script>
+<script>
+(()=>{
+datos.facultad={};tipos.push('facultad');
+try{datos.facultad=JSON.parse(localStorage.getItem('planner2027')).facultad||{}}catch(e){}
+document.head.insertAdjacentHTML('beforeend',`<style>#semana .hoy{background:#e9e6e6!important;border-color:#bbb4b6!important;color:#222}#semana .hoy button{color:#222}#semana .hoy small{color:#222}
+.tiempo{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;color:var(--ink)}.tiempo .ico{font-size:3rem}.tiempo b{display:block;font:600 2.2rem 'Cormorant Garamond',serif}.tiempo small{display:block;color:var(--soft)}.tiempo .fuente{width:100%}
+#grafica p{background:var(--bg);border-radius:14px;padding:12px}#grafica progress{appearance:none;height:10px;border:0;border-radius:99px;overflow:hidden;background:var(--line);margin-top:8px}#grafica progress::-webkit-progress-bar{background:var(--line)}#grafica progress::-webkit-progress-value{background:var(--rose);border-radius:99px}#grafica progress::-moz-progress-bar{background:var(--rose)}
+.mini{width:100%;max-width:44px;aspect-ratio:2/3;object-fit:cover;border-radius:4px;align-self:center}em.mini{max-width:none;aspect-ratio:auto;background:#5c0f1c;color:#fff}
+#fac{display:grid;gap:14px}.carpetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.carpetas button{border:1px solid var(--line);border-top:8px solid var(--c,var(--rose));padding:18px 10px;text-align:left}
+#fac input,#fac select,#fac textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px;min-width:0;width:100%}#fac input[type=color]{width:38px;padding:2px}#fac form{display:flex;flex-direction:column;gap:8px}#fac label{color:var(--soft);font-size:.9rem}#fac .b{border:1px solid var(--line)}</style>`);
+$('pronto').insertAdjacentHTML('beforebegin','<section data-v="facultad" hidden><h2>Facultad</h2><div id="fac"></div></section>');
+let sem=null,mat=null,firma='';
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto)e.textContent=texto;return Object.assign(e,p)};
+const materias=()=>Object.entries(datos.facultad).filter(([k])=>k[0]==='m');
+const nuevo=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const G=(id,v,t='facultad')=>guardar&&guardar(t,id,v);
+const ir=(s,m)=>{sem=s;mat=m;firma='';fac()};
+const boton=(t,fn)=>E('button',t,{className:'b',type:'button',onclick:fn});
+const carpeta=(t,fn,c)=>{const b=boton('📁 '+t,fn);if(c)b.style.setProperty('--c',c);return b};
+function campo(f,nombre,valor,tipo){const l=E('label',nombre),i=E(tipo==='area'?'textarea':'input');if(tipo!=='area')i.type=tipo||'text';else i.rows=3;i.value=valor??'';l.append(i);f.append(l);return i}
+const esEstudio=v=>v.mat||['est','exa'].includes(v.cat)||/estudio|examen|exámen/i.test((datos.config.categorias?.lista||[]).find(c=>c.id===v.cat)?.nombre||'');
+let mes=new Date(new Date().getFullYear(),new Date().getMonth(),1),dia=clave(new Date());
+function calendario(caja,filtro){
+  const top=E('div',null,{className:'top'}),g=E('div',null,{className:'days'}),ul=E('ul');
+  const mover=p=>{mes=new Date(mes.getFullYear(),mes.getMonth()+p,1);firma='';fac()};
+  top.append(boton('‹',()=>mover(-1)),E('strong',mayus(fecha(mes,{month:'long',year:'numeric'}))),boton('›',()=>mover(1)));
+  g.append(...['Lu','Ma','Mi','Ju','Vi','Sá','Do'].map(n=>E('span',n)));
+  for(let i=(mes.getDay()+6)%7;i>0;i--)g.append(E('i'));
+  const todos=['tareas','eventos'].flatMap(t=>Object.entries(datos[t]).filter(([,v])=>filtro(v)).map(([id,v])=>({t,id,v})));
+  for(let n=1;n<=new Date(mes.getFullYear(),mes.getMonth()+1,0).getDate();n++){
+    const k=clave(new Date(mes.getFullYear(),mes.getMonth(),n)),b=E('button',String(n),{type:'button',className:k===dia?'sel':'',onclick:()=>{dia=k;firma='';fac()}});
+    for(const o of todos.filter(o=>o.v.dia===k)){const m=E('em',(o.t==='eventos'?'📅 ':'📝 ')+o.v.texto,{className:o.v.hecha?'hecho':''});m.style.cssText=`background:${datos.facultad[o.v.mat]?.color||o.v.color||'#c9d3ea'};color:#1f1b1c`;b.append(m)}
+    g.append(b);
+  }
+  for(const o of todos.filter(o=>o.v.dia===dia))ul.append(item(o.t,o.id,o.v));
+  const sin=E('ul');for(const o of todos.filter(o=>!o.v.dia))sin.append(item(o.t,o.id,o.v));
+  caja.append(E('h3','Calendario'),top,g,ul);if(sin.children.length)caja.append(E('h3','Sin fecha'),sin);
+}
+function alta(caja){
+  const ms=materias().filter(([id,m])=>mat?id===mat:!sem||m.sem===sem);
+  const f=E('form'),tipo=E('select'),m=E('select'),t=E('input',null,{placeholder:'¿Qué hay que hacer?',required:true}),d=E('input',null,{type:'date'}),h=E('input',null,{type:'time'});
+  tipo.append(...['Tarea','Entrega','Examen'].map(n=>new Option(n)));m.append(...(mat?[]:[new Option('General','')]),...ms.map(([id,x])=>new Option(x.nombre,id)));
+  f.append(tipo,m,t,d,h,E('button','Agregar',{className:'b'}));
+  f.onsubmit=async e=>{e.preventDefault();const ex=tipo.value==='Examen';if(ex&&!d.value)return estado('Poné la fecha del examen.');
+    const v={texto:(tipo.value==='Tarea'?'':tipo.value+': ')+t.value.trim(),mat:m.value,cat:ex?'exa':'est',hora:h.value,color:datos.facultad[m.value]?.color||'',hecha:false};
+    if(m.value)v.cat='';if(d.value)v.dia=clave(new Date(d.value+'T00:00'));await G(nuevo(),v,ex?'eventos':'tareas')};
+  caja.append(f);
+}
+function horarios(caja){
+  const ul=E('ul'),f=E('form'),n=E('input',null,{placeholder:'Materia',required:true}),d=E('select'),h=E('input',null,{type:'time'}),h2=E('input',null,{type:'time'}),mo=E('select'),l=E('input',null,{placeholder:'Lugar o link'});
+  const DIAS=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+  d.append(...DIAS.map(x=>new Option(x)));mo.append(new Option('Presencial'),new Option('Virtual'));
+  const filas=Object.entries(datos.facultad).filter(([k])=>k[0]==='h').sort(([,a],[,b])=>DIAS.indexOf(a.dia)-DIAS.indexOf(b.dia)||a.desde.localeCompare(b.desde));
+  for(const [id,x] of filas){const li=E('li');li.append(E('span',[x.dia,x.desde&&x.desde+(x.hasta?'–'+x.hasta:''),x.materia,x.modo,x.lugar].filter(Boolean).join(' · ')),boton('×',()=>G(id,null)));ul.append(li)}
+  f.append(n,d,h,h2,mo,l,E('button','Agregar horario',{className:'b'}));
+  f.onsubmit=e=>{e.preventDefault();G('h'+nuevo(),{materia:n.value.trim(),dia:d.value,desde:h.value,hasta:h2.value,modo:mo.value,lugar:l.value})};
+  caja.append(E('h3','Horarios'),ul,f);
+}
+function portada(id,texto,abrir,c){
+  const caja=E('div',null,{className:'carpeta'}),x=datos.facultad['i'+id]?.src,b=E('button',null,{type:'button',onclick:abrir}),img=E('div',null,{className:'img'});
+  img.style.background=x?`url(${x}) center/cover`:`linear-gradient(135deg,${c||'var(--blush)'},var(--card))`;b.append(img,E('strong',texto));
+  const l=E('label','Cambiar imagen'),i=E('input',null,{type:'file',accept:'image/*',hidden:true});l.append(i);
+  i.onchange=async()=>{try{const im=await createImageBitmap(i.files[0]),k=Math.min(1,700/im.width),cv=E('canvas',null,{width:im.width*k,height:im.height*k});cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);await G('i'+id,{src:cv.toDataURL('image/jpeg',.8)})}catch(e){estado('No se pudo usar esa imagen.')}};
+  caja.append(b,l);return caja;
+}
+async function nube(caja,id,titulo='Mis apuntes'){
+  const ul=E('ul'),inp=E('input',null,{type:'file',multiple:true}),msg=E('small','Cargando archivos…');
+  caja.append(E('h3',titulo),inp,msg,ul);
+  try{
+    const uid=(await sb.auth.getSession()).data.session.user.id,ruta=`${uid}/${id}`,bk=sb.storage.from('apuntes');
+    const listar=async()=>{
+      const {data,error}=await bk.list(ruta);if(error)throw error;
+      ul.replaceChildren();const archivos=data.filter(a=>a.id);msg.textContent=archivos.length?'':'Todavía no subiste archivos.';
+      for(const a of archivos){const l=E('li'),{data:u}=await bk.createSignedUrl(`${ruta}/${a.name}`,3600);
+        l.append(E('a',a.name,{href:u?.signedUrl,target:'_blank',rel:'noopener'}),boton('×',async()=>{if(confirm('¿Borrar '+a.name+'?')){await bk.remove([`${ruta}/${a.name}`]);listar()}}));ul.append(l)}
+    };
+    inp.onchange=async()=>{for(const a of inp.files){msg.textContent='Subiendo…';const n=a.name.normalize('NFD').replace(/[^\w.\- ]/g,'');const {error}=await bk.upload(`${ruta}/${n}`,a,{upsert:false});if(error){msg.textContent='No se pudo subir '+a.name+'. Puede que ya exista o sea muy grande.';return}}inp.value='';listar()};
+    await listar();
+  }catch(e){msg.textContent='La nube todavía no está configurada o no hay conexión.'}
+}
+const MIAS=[['mds','Derecho Social'],['mdc','Principios de Derecho Constitucional y Teoría del Estado'],['mri','Introducción a las RRII'],['mhd','Historia del Derecho'],['mtg','Teoría General del Derecho']];
+const COL=['#a9bfe0','#e3a6b4','#b5d3b0','#e8c993','#c6b3e0'];
+function fac(){
+  const nueva=JSON.stringify([sem,mat,dia,+mes,datos.facultad,datos.tareas,datos.eventos]);if(nueva===firma)return;firma=nueva;
+  const c=$('fac');c.replaceChildren();
+  const m=mat&&datos.facultad[mat];
+  if(mat&&m){
+    c.append(boton('‹ Semestre '+sem,()=>ir(sem,null)),E('h3',m.nombre));
+    calendario(c,v=>v.mat===mat);alta(c);
+    nube(c,mat);nube(c,mat+'/lecturas','Lecturas en PDF');
+    const f=E('form'),links=campo(f,'Links de lecturas (uno por línea)',m.links,'area');
+    for(const u of (m.links||'').split('\n').map(x=>x.trim()).filter(x=>/^https?:\/\//.test(x)))f.append(E('a',u,{href:u,target:'_blank',rel:'noopener'}));
+    const col=campo(f,'Color',m.color,'color'),prof=campo(f,'Profesor',m.prof),horas=campo(f,'Horas semanales',m.horas,'number'),pts=campo(f,'Puntos que tengo',m.puntos,'number'),nec=campo(f,'Puntos que necesito',m.necesarios,'number'),notas=campo(f,'Datos importantes',m.notas,'area');
+    if(+m.necesarios)f.append(E('progress',null,{max:+m.necesarios,value:+m.puntos||0}));
+    f.append(E('button','Guardar datos',{className:'b'}));
+    f.onsubmit=async e=>{e.preventDefault();await G(mat,{...m,color:col.value,prof:prof.value,horas:horas.value,puntos:pts.value,necesarios:nec.value,links:links.value,notas:notas.value})};
+    c.append(E('h3','Sobre la materia'),f,boton('Borrar materia',()=>{if(confirm('¿Borrar '+m.nombre+'?')){G(mat,null);ir(sem,null)}}));return;
+  }
+  if(sem){
+    c.append(boton('‹ Facultad',()=>ir(null,null)),E('h3','Semestre '+sem));
+    const g=E('div',null,{className:'carpetas'});for(const [id,x] of materias().filter(([,x])=>x.sem===sem))g.append(portada(id,x.nombre,()=>ir(sem,id),x.color));
+    c.append(g);
+    if(sem===1&&MIAS.some(([id])=>!datos.facultad[id]))c.append(boton('Cargar mis 5 materias',async()=>{for(const [i,[id,nombre]] of MIAS.entries())if(!datos.facultad[id])await G(id,{sem:1,nombre,color:COL[i]})}));
+    const f=E('form'),n=E('input',null,{placeholder:'Nueva materia',required:true}),col=E('input',null,{type:'color',value:'#9bb0d0'});
+    f.append(n,col,E('button','Agregar materia',{className:'b'}));f.onsubmit=e=>{e.preventDefault();G('m'+nuevo(),{sem,nombre:n.value.trim(),color:col.value})};
+    c.append(f);return;
+  }
+  const total=datos.facultad.sems?.n||2,g=E('div',null,{className:'carpetas'});
+  for(let i=1;i<=total;i++)g.append(portada('s'+i,'Semestre '+i,()=>ir(i,null)));
+  c.append(g,boton('+ Semestre',()=>G('sems',{n:total+1})));
+  calendario(c,esEstudio);alta(c);horarios(c);
+  nube(c,'programa','Programa de estudio');
+}
+$('fe').querySelector('.extra').insertAdjacentHTML('afterbegin','<select name="tipo" aria-label="Tipo"><option value="eventos">Evento</option><option value="tareas">Tarea</option></select><select name="mat" aria-label="Materia"></select>');
+$('ie').placeholder='Agregar evento o tarea';
+$('fe').onsubmit=async e=>{e.preventDefault();const F=$('fe'),x=n=>F.querySelector(`[name=${n}]`).value,texto=$('ie').value.trim();if(!texto||!guardar)return;
+  const t=x('tipo'),v={texto,cat:x('cat'),mat:x('mat'),hora:x('hora'),lugar:x('lugar').trim(),color:datos.facultad[x('mat')]?.color||'',dia:clave(sel),hecha:false};
+  if(await G(nuevo(),v,t)!==false)F.reset()};
+const antes=pintar;pintar=()=>{antes();const sm=$('fe').querySelector('[name=mat]'),va=sm.value;sm.replaceChildren(new Option('Sin materia',''),...materias().map(([id,x])=>new Option(x.nombre,id)));sm.value=va;fac()};pintar();ruta();
 })();
 </script>
 </body>
