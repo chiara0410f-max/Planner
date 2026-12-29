@@ -1114,14 +1114,6 @@ function dia(){
 const antes=pintar;
 pintar=()=>{
   antes();dia();
-  const k=clave(hoy),ev=Object.entries(datos.eventos).filter(([,v])=>v.dia===k);
-  if(ev.length){const t=$('todo');if(!t.querySelector('input[type=checkbox]'))t.replaceChildren();for(const [id,v] of ev)t.append(item('eventos',id,v))}
-  const caja=$('aros'),mover=caja.querySelector(':scope>.mover'),wd=(hoy.getDay()+6)%7;
-  const hs=Object.entries(datos.habitos).filter(([,h])=>(h.dow||[0,1,2,3,4,5,6]).includes(wd)),hechos=hs.filter(([,h])=>(h.dias||[]).includes(k)).length,p=hs.length?Math.round(hechos/hs.length*100):0;
-  const aro=E('div',null,{className:'aro'});aro.style.background=`conic-gradient(var(--rose) ${p}%,var(--line) 0)`;aro.append(E('span',p+'%'));
-  const ul=E('ul');ul.style.textAlign='left';
-  for(const [id,h] of hs){const li=E('li'),ch=E('input',null,{type:'checkbox',checked:(h.dias||[]).includes(k),ariaLabel:h.texto});ch.onchange=()=>guardar('habitos',id,{...h,dias:ch.checked?[...(h.dias||[]),k]:(h.dias||[]).filter(d=>d!==k)});li.append(ch,E('span',h.texto));ul.append(li)}
-  caja.replaceChildren(E('h2','Hábitos de hoy'),aro,E('p',hs.length?(hs.length-hechos?`Te faltan ${hs.length-hechos} de ${hs.length}.`:'¡Listos los de hoy!'):'No tenés hábitos para hoy.'),ul,...(mover?[mover]:[]));
 };
 pintar();
 })();
