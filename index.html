@@ -1040,5 +1040,44 @@ item=(tipo,id,v)=>{
 pintar();
 })();
 </script>
+<script>
+(()=>{
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
+document.head.insertAdjacentHTML('beforeend',`<style>#bloques{display:flex;flex-wrap:wrap;gap:16px}#bloques[hidden]{display:none}#bloques>*{flex:1 1 320px;min-width:0;max-width:100%;margin:0}#bloques>.completo{flex-basis:100%}#bloques>.stats{display:grid}
+.mover{display:none;width:100%;grid-column:1/-1;justify-content:center;gap:6px;margin-top:10px}#bloques.editando .mover{display:flex}#bloques.editando>*{outline:2px dashed var(--rose);outline-offset:2px}.mover button,#organizar,#orden-menu button{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:5px 12px}</style>`);
+const stats=document.querySelector('.stats'),sec=id=>$(id).closest('section');
+const B={resumen:stats,semana:sec('semana'),agregar:sec('it'),hoy:sec('todo'),mes:sec('tareas'),habitos:$('aros'),clima:sec('clima'),pomodoro:$('pomo'),musica:$('musica')};
+const viejos=[...document.querySelectorAll('.dos,.widgets')];
+const zona=E('div',null,{id:'bloques'});zona.dataset.v='inicio';
+const boton=E('button','↕ Organizar inicio',{type:'button',id:'organizar'});boton.dataset.v='inicio';
+boton.onclick=()=>{const si=zona.classList.toggle('editando');boton.textContent=si?'✓ Listo':'↕ Organizar inicio'};
+stats.before(boton,zona);
+for(const el of Object.values(B)){el.removeAttribute('data-v');zona.append(el)}
+viejos.forEach(v=>v.remove());
+const cfg=()=>datos.config.orden||{};
+const guardarOrden=c=>guardar&&guardar('config','orden',{...cfg(),...c});
+const ordenar=(guardado,todos)=>[...(guardado||[]).filter(k=>todos.includes(k)),...todos.filter(k=>!(guardado||[]).includes(k))];
+const cambiar=(lista,k,p)=>{const i=lista.indexOf(k),j=i+p;if(j<0||j>=lista.length)return null;[lista[i],lista[j]]=[lista[j],lista[i]];return lista};
+const bot=(t,nombre,fn)=>E('button',t,{type:'button',title:nombre,ariaLabel:nombre,onclick:fn});
+
+document.querySelector('#temas').closest('section').append(E('h3','Orden del menú'),E('ul',null,{id:'orden-menu'}));
+const links=()=>[...$('menu').querySelectorAll('a')];
+const movibles=links().map(a=>a.hash).filter(h=>h!=='#inicio'&&h!=='#ajustes');
+function aplicar(){
+  const orden=ordenar(cfg().inicio,Object.keys(B)),anchos=cfg().ancho||{};
+  orden.forEach((k,i)=>{
+    const el=B[k];el.style.order=i;el.classList.toggle('completo',anchos[k]??(k==='semana'||k==='agregar'||k==='resumen'));
+    el.querySelector(':scope>.mover')?.remove();
+    const m=E('div',null,{className:'mover'}),mover=p=>{const n=cambiar([...orden],k,p);if(n)guardarOrden({inicio:n})};
+    m.append(bot('↑','Mover antes',()=>mover(-1)),bot('↓','Mover después',()=>mover(1)),bot(el.classList.contains('completo')?'Achicar':'Agrandar','Cambiar tamaño',()=>guardarOrden({ancho:{...anchos,[k]:!el.classList.contains('completo')}})));
+    el.append(m);
+  });
+  const menu=ordenar(cfg().menu,movibles),mapa=Object.fromEntries(links().map(a=>[a.hash,a])),actual=links().map(a=>a.hash),nuevo=['#inicio',...menu,'#ajustes'];
+  if(actual.join()!==nuevo.join())nuevo.forEach(h=>$('menu').append(mapa[h]));
+  $('orden-menu').replaceChildren(...menu.map(h=>{const li=E('li'),mover=p=>{const n=cambiar([...menu],h,p);if(n)guardarOrden({menu:n})},n=mapa[h].textContent;li.append(E('span',n),bot('↑','Subir '+n,()=>mover(-1)),bot('↓','Bajar '+n,()=>mover(1)));return li}));
+}
+const antes=pintar;pintar=()=>{antes();aplicar()};pintar();ruta();
+})();
+</script>
 </body>
 </html>
