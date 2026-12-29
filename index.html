@@ -1005,5 +1005,40 @@ pintar=()=>{
 pintar();ruta();
 })();
 </script>
+<script>
+(()=>{
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
+const BASE=[{id:'est',nombre:'Estudio'},{id:'exa',nombre:'Exámenes'},{id:'imp',nombre:'Fechas importantes'},{id:'per',nombre:'Personal'}];
+function editar(tipo,id){
+  const v=datos[tipo][id];if(!v)return;
+  const dlg=E('dialog'),f=E('form'),msg=E('small');f.append(E('h2',tipo==='eventos'?'Editar evento':'Editar tarea'));
+  const campo=(n,el)=>{const l=E('label',n);l.append(el);f.append(l);return el};
+  const sel=(n,ops,valor)=>{const s=E('select');s.append(...ops.map(([k,t])=>new Option(t,k)));s.value=valor||'';return campo(n,s)};
+  const texto=campo('Nombre',E('input',null,{value:v.texto,required:true}));
+  const fechaI=campo('Fecha',E('input',null,{type:'date',required:tipo==='eventos',value:v.dia?v.dia.split('-').map((x,i)=>i?x.padStart(2,'0'):x).join('-'):''}));
+  const hora=campo('Hora (opcional)',E('input',null,{type:'time',value:v.hora||''}));
+  const lugar=campo('Lugar (opcional)',E('input',null,{value:v.lugar||''}));
+  const cat=sel('Categoría',[['','Sin categoría'],...(datos.config.categorias?.lista||BASE).map(c=>[c.id,c.nombre])],v.cat);
+  const mats=Object.entries(datos.facultad||{}).filter(([k])=>k[0]==='m');
+  const mat=sel('Materia',[['','Sin materia'],...mats.map(([k,m])=>[k,m.nombre])],v.mat);
+  const cerrar=E('button','Cancelar',{type:'button',className:'subirtapa',onclick:()=>dlg.close()});
+  f.append(msg,E('button','Guardar cambios',{className:'subirtapa'}),cerrar);
+  f.onsubmit=async e=>{e.preventDefault();
+    const n={...datos[tipo][id],texto:texto.value.trim(),hora:hora.value,lugar:lugar.value.trim(),cat:cat.value,mat:mat.value};
+    if(mat.value)n.color=datos.facultad[mat.value].color;else if(v.mat)n.color='';
+    if(fechaI.value)n.dia=clave(new Date(fechaI.value+'T00:00'));else delete n.dia;
+    if(await guardar(tipo,id,n)!==false)dlg.close();else msg.textContent='No se pudo guardar. Probá de nuevo.';
+  };
+  dlg.onclose=()=>dlg.remove();dlg.append(f);document.body.append(dlg);dlg.showModal();
+}
+const antes=item;
+item=(tipo,id,v)=>{
+  const li=antes(tipo,id,v);
+  if(tipo==='eventos'||tipo==='tareas'){const b=E('button','✏️',{type:'button',title:'Editar',ariaLabel:'Editar '+v.texto,onclick:()=>editar(tipo,id)});li.lastElementChild.before(b)}
+  return li;
+};
+pintar();
+})();
+</script>
 </body>
 </html>
