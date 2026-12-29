@@ -99,6 +99,7 @@ input[type=color]{width:38px;height:38px;border:0;background:none;padding:0;flex
 #fin li{flex-wrap:wrap}#fin li input[type=number]{width:180px!important;height:48px;font-size:1.35rem;padding:8px 12px}#fin li span{font-size:1.05rem}
 li input.saldo{width:170px;max-width:55%;height:auto;font-size:1.25rem;padding:8px 10px;text-align:right}
 li.compra{flex-wrap:wrap}li.compra>strong{flex:1;min-width:0}li.compra>progress{width:100%;accent-color:var(--rose)}li.compra>span,li.compra>label{flex:1 1 100%}
+#semana>div>button:first-child{border:0!important;min-height:0!important;padding:2px 4px;font-weight:600}
 </style>
 </head>
 <body>
@@ -448,13 +449,15 @@ const cat=v=>cats().find(c=>c.id===v.cat);
 const color=v=>cat(v)?.color||v.color||'#c9a9b4';
 const guardarCats=lista=>guardar&&guardar('config','categorias',{lista});
 const TEMAS={'Minimalista':['#ffffff','#ffffff','#222222','#6b6b6b','#555555','#f0f0f0','#e6e6e6'],
+'Bordó claro':['#faf7f5','#ffffff','#2a1a1e','#75646a','#6d1a2d','#f1dfe2','#eadfdd'],
+'Azul claro':['#f6f7f9','#ffffff','#18223a','#5d6678','#1f3763','#dfe5f1','#e0e4ec'],
 'Oscuro':['#141213','#1e1b1c','#f3eeee','#b0a5a8','#d8a0b0','#3a2c31','#352e30'],
 'Playa verde':['#E5D7C4','#f3ece0','#354024','#5a5c43','#4C3D19','#CFBB99','#889063'],
 'Cabaña rústica':['#F6F0E6','#fffaf2','#371F17','#4f5b5a','#5E3E2E','#BDAE8F','#d3c5a8'],
 'Merlot nocturno':['#121212','#1C2430','#E6E0D6','#b9b4a8','#c4925c','#4B1E23','#6B6F4E'],
 'Cereza y cielo':['#F5EFC6','#fdfae9','#231815','#4A2E27','#4D0E12','#A5BCD6','#d9d3ae']};
 const VARS=['--bg','--card','--ink','--soft','--rose','--blush','--line'];
-function tema(){const e=datos.config.tema?.nombre,n=TEMAS[e]?e:'Minimalista',t=TEMAS[n],r=document.documentElement;VARS.forEach((k,i)=>t?r.style.setProperty(k,t[i]):r.style.removeProperty(k));r.style.setProperty('--side',t?t[1]:'');r.style.colorScheme=t?(n==='Oscuro'||n==='Merlot nocturno'?'dark':'light'):''}
+function tema(){const e=datos.config.tema?.nombre,n=TEMAS[e]?e:'Minimalista',t=TEMAS[n],r=document.documentElement;VARS.forEach((k,i)=>t?r.style.setProperty(k,t[i]):r.style.removeProperty(k));r.style.setProperty('--side',t?t[1]:'');r.classList.toggle('elegante',n==='Bordó claro'||n==='Azul claro');r.style.colorScheme=t?(n==='Oscuro'||n==='Merlot nocturno'?'dark':'light'):''}
 
 document.head.append(nodo(`<style>.extra{display:flex;flex-wrap:wrap;gap:6px;width:100%}.extra>*,.cfg{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px;min-width:0;flex:1 1 120px}
 #fe,#ft{flex-wrap:wrap}#ec{display:none}.punto{width:12px;height:12px;border-radius:50%;flex:none}.hecho,.days em.hecho{text-decoration:line-through;opacity:.55}
@@ -919,6 +922,87 @@ function dibujar(){
   $('leyenda').replaceChildren(...cats().map(c=>{const s=E('span'),p=E('span','● ');p.style.color=c.color;s.append(p,c.nombre);return s}));
 }
 const antes=pintar;pintar=()=>{antes();dibujar()};pintar();
+})();
+</script>
+<script>
+(()=>{
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
+document.head.insertAdjacentHTML('beforeend',`<style>
+html.elegante header,html.elegante nav{background:var(--rose)!important;color:#fff;border-color:var(--rose)}html.elegante header p,html.elegante header small,html.elegante header h1,html.elegante nav a,html.elegante nav strong{color:#fff}html.elegante header progress{accent-color:#fff}html.elegante nav a[aria-current]{background:#fff;color:var(--rose)}html.elegante section h2{color:var(--rose)}html.elegante section[data-v],html.elegante .widget{border-top:4px solid var(--rose)}
+.dos,.widgets{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.dos>section,.widgets>section{margin:0}
+.aro{width:140px;height:140px;border-radius:50%;margin:10px auto;display:grid;place-items:center;font:600 2rem 'Cormorant Garamond',serif}.aro span{background:var(--card);border-radius:50%;width:104px;height:104px;display:grid;place-items:center}.centro{text-align:center}
+#reloj{font:600 3.2rem 'Cormorant Garamond',serif}.widget button{border:1px solid var(--line);margin:3px}#aviso{background:var(--blush);border-left:6px solid var(--rose);border-radius:14px;padding:12px 16px}#aviso p{margin:4px 0}
+#musica iframe{width:100%;height:200px;border:0;border-radius:12px}#musica input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}</style>`);
+
+/* Inicio */
+const tsec=$('tareas').closest('section'),todo=$('todo').closest('section');
+tsec.querySelector('h2').textContent='Agregar tarea';
+const mes=E('section');mes.append(E('h2','Por hacer este mes'),$('tareas'));
+const luego=E('details'),ul=E('ul');luego.append(E('summary','Más adelante'),ul);mes.append(luego);
+const dos=E('div',null,{className:'dos'});dos.dataset.v='inicio';
+todo.removeAttribute('data-v');dos.append(todo,mes);
+tsec.after(dos);
+const aviso=E('div',null,{id:'aviso'});aviso.dataset.v='inicio';document.querySelector('header').after(aviso);
+const caja=(titulo,id)=>{const s=E('section',null,{className:'widget centro',id});s.append(E('h2',titulo));return s};
+const w=E('div',null,{className:'widgets'});w.dataset.v='inicio';
+const hab=caja('Hábitos de la semana','aros'),pom=caja('Pomodoro','pomo'),mus=caja('Mi música','musica'),cli=$('clima').closest('section');
+cli.removeAttribute('data-v');cli.classList.add('widget');w.append(hab,cli,pom,mus);dos.after(w);
+
+/* Pomodoro */
+let dur=25,resto=25*60,fin=0,audio=null;
+const reloj=E('div','25:00',{id:'reloj'}),ch=E('input',null,{type:'checkbox'}),lab=E('label',' Sonido suave de lluvia');lab.prepend(ch);
+function sonido(on){
+  if(!on){audio?.close();audio=null;return}if(audio)return;
+  audio=new AudioContext();const b=audio.createBuffer(1,audio.sampleRate*4,audio.sampleRate),d=b.getChannelData(0);let u=0;
+  for(let i=0;i<d.length;i++){u=(u+.02*(Math.random()*2-1))/1.02;d[i]=u*3}
+  const s=audio.createBufferSource(),g=audio.createGain();g.gain.value=.25;s.buffer=b;s.loop=true;s.connect(g).connect(audio.destination);s.start();
+}
+const ver=()=>reloj.textContent=String(Math.floor(resto/60)).padStart(2,'0')+':'+String(resto%60).padStart(2,'0');
+const parar=()=>{fin=0;sonido(false)};
+const bot=(t,fn)=>E('button',t,{type:'button',onclick:fn});
+const poner=m=>{parar();dur=m;resto=m*60;ver()};
+ch.onchange=()=>sonido(ch.checked&&!!fin);
+setInterval(()=>{if(!fin)return;resto=Math.max(0,Math.round((fin-Date.now())/1000));ver();if(!resto){parar();reloj.textContent='¡Listo!';resto=dur*60}},500);
+pom.append(reloj,bot('Empezar',()=>{fin=Date.now()+resto*1000;sonido(ch.checked)}),bot('Pausa',parar),bot('Reiniciar',()=>poner(dur)),E('br'),bot('Foco 25',()=>poner(25)),bot('Descanso 5',()=>poner(5)),E('br'),lab);
+
+/* Música */
+const marco=E('div'),url=E('input',null,{placeholder:'Pegá el link de tu playlist de Spotify',ariaLabel:'Link de Spotify'});
+url.onchange=async()=>{const m=/(playlist|album|track)\/([A-Za-z0-9]+)/.exec(url.value);if(!m)return estado('Ese link de Spotify no parece válido.');await guardar('config','spotify',{ruta:m[1]+'/'+m[2]});url.value=''};
+mus.append(marco,url);
+
+/* Campanita y recordatorio */
+function ics(v){
+  const [a,m,d]=v.dia.split('-').map(Number),[h,mi]=(v.hora||'09:00').split(':').map(Number),p=n=>String(n).padStart(2,'0'),f=x=>`${x.getFullYear()}${p(x.getMonth()+1)}${p(x.getDate())}T${p(x.getHours())}${p(x.getMinutes())}00`,ini=new Date(a,m-1,d,h,mi);
+  const txt=v.texto.replace(/[\\;,]/g,'\\$&').replace(/\n/g,' ');
+  const x=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planner//ES','BEGIN:VEVENT',`UID:${Date.now()}@planner`,`DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g,'')}`,`DTSTART:${f(ini)}`,`DTEND:${f(new Date(+ini+36e5))}`,`SUMMARY:${txt}`,'BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY',`DESCRIPTION:${txt}`,'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  const l=E('a',null,{href:URL.createObjectURL(new Blob([x],{type:'text/calendar'})),download:'recordatorio.ics'});document.body.append(l);l.click();l.remove();
+}
+const antesItem=item;
+item=(tipo,id,v)=>{
+  const li=antesItem(tipo,id,v);if(tipo!=='eventos'&&tipo!=='tareas')return li;
+  const x=li.lastElementChild,c=bot(v.imp?'🔔':'🔕',()=>guardar(tipo,id,{...v,imp:!v.imp}));c.title=c.ariaLabel=v.imp?'Quitar importante':'Marcar muy importante';x.before(c);
+  if(v.imp&&v.dia){const r=bot('⏰',()=>ics(v));r.title=r.ariaLabel='Agregar al calendario con aviso una hora antes';x.before(r)}
+  return li;
+};
+
+let vistoUrl='';
+const antes=pintar;
+pintar=()=>{
+  antes();
+  const hk=clave(hoy),f=k=>{const [a,m,d]=k.split('-').map(Number);return new Date(a,m-1,d)},h0=f(hk),finMes=new Date(h0.getFullYear(),h0.getMonth()+1,0);
+  lista($('tareas'),'tareas',v=>v.dia&&f(v.dia)>h0&&f(v.dia)<=finMes,'Nada más para este mes.');
+  lista(ul,'tareas',v=>v.dia&&f(v.dia)>finMes,'Nada anotado.');
+  const imp=['eventos','tareas'].flatMap(t=>Object.values(datos[t])).filter(v=>v.imp&&!v.hecha&&(!v.dia||f(v.dia)>=h0)).sort((a,b)=>(a.dia?+f(a.dia):0)-(b.dia?+f(b.dia):0)).slice(0,5);
+  aviso.style.display=imp.length?'':'none';
+  aviso.replaceChildren(E('strong','🔔 Muy importante'),...imp.map(v=>E('p',[v.texto,v.dia===hk?'HOY':v.dia&&fecha(f(v.dia),{day:'numeric',month:'long'}),v.hora].filter(Boolean).join(' · '))));
+  let toca=0,hecho=0;const lunes=new Date(h0);lunes.setDate(h0.getDate()-(h0.getDay()+6)%7);
+  for(const h of Object.values(datos.habitos))for(let i=0;i<7;i++)if((h.dow||[0,1,2,3,4,5,6]).includes(i)){const d=new Date(lunes);d.setDate(d.getDate()+i);toca++;if((h.dias||[]).includes(clave(d)))hecho++}
+  const p=toca?Math.round(hecho/toca*100):0,aro=E('div',null,{className:'aro'});aro.style.background=`conic-gradient(var(--rose) ${p}%,var(--line) 0)`;aro.append(E('span',p+'%'));
+  hab.replaceChildren(E('h2','Hábitos de la semana'),aro,E('p',toca?(toca-hecho?`Hiciste ${hecho} de ${toca}. Te faltan ${toca-hecho}.`:'¡Semana completa!'):'Agregá hábitos para ver tu avance.'));
+  const s=datos.config.spotify?.ruta||'';
+  if(s!==vistoUrl){vistoUrl=s;marco.replaceChildren();if(s)marco.append(E('iframe',null,{src:'https://open.spotify.com/embed/'+s,title:'Spotify',allow:'encrypted-media; autoplay'}))}
+};
+pintar();ruta();
 })();
 </script>
 </body>
