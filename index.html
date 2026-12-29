@@ -1079,5 +1079,52 @@ function aplicar(){
 const antes=pintar;pintar=()=>{antes();aplicar()};pintar();ruta();
 })();
 </script>
+<script>
+(()=>{
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
+document.head.insertAdjacentHTML('beforeend',`<style>#hoyban{display:none}
+#mcal:not(.semana):not(.dia){gap:4px;border:0;background:none;overflow:visible}#mcal:not(.semana):not(.dia)>b{border-radius:10px}#mcal:not(.semana):not(.dia)>div{border:1px solid var(--line);border-radius:12px;background:var(--card)}#mcal:not(.semana):not(.dia)>.hoy{border:2px solid var(--rose)}#mcal:not(.semana):not(.dia)>.sel{background:var(--blush)}
+#mcal.dia{display:flex!important;flex-wrap:wrap;gap:16px;align-items:flex-start;border:0;background:none;overflow:visible}
+#mcal.dia>div{border:0;background:none;padding:0;min-height:0;cursor:auto}
+#mini{flex:1 1 210px;max-width:290px;margin:0 auto;display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:.8rem}#mini strong{grid-column:1/-1;font:600 1.3rem 'Cormorant Garamond',serif}#mini button{border:0;background:none;color:var(--ink);padding:5px 0;border-radius:99px}#mini .hoy{outline:1px solid var(--rose)}#mini .sel{background:var(--rose);color:var(--card)}#mini .con{font-weight:700;text-decoration:underline}
+#crono{flex:3 1 320px;min-width:0}#crono h3{margin:0 0 8px}.hfila{display:grid;grid-template-columns:52px minmax(0,1fr);border-top:1px solid var(--line);min-height:38px}.hfila>button{border:0;background:none;color:var(--soft);font-size:.8rem;text-align:left;align-self:start}.hfila ul,#crono .libre{margin:0;padding:0}.hfila li{background:var(--blush);border:0;border-radius:10px;padding:6px 8px;margin:3px 0;gap:6px}
+section:has(#mcal.dia)>#dia,section:has(#mcal.dia)>#eventos,section:has(#mcal.dia)>#tdia{display:none}</style>`);
+const de=k=>['eventos','tareas'].flatMap(t=>Object.entries(datos[t]).filter(([,v])=>v.dia===k).map(([id,v])=>({t,id,v}))).sort((a,b)=>(a.v.hora||'').localeCompare(b.v.hora||''));
+function dia(){
+  const c=$('mcal');if(!c.classList.contains('dia'))return;
+  const mini=E('div',null,{id:'mini'}),y=sel.getFullYear(),m=sel.getMonth();
+  mini.append(E('strong',mayus(fecha(sel,{month:'long',year:'numeric'}))),...['L','M','M','J','V','S','D'].map(n=>E('small',n)));
+  for(let i=(new Date(y,m,1).getDay()+6)%7;i>0;i--)mini.append(E('i'));
+  for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
+    const d=new Date(y,m,n),k=clave(d);
+    mini.append(E('button',n,{type:'button',className:[k===clave(new Date())&&'hoy',k===clave(sel)&&'sel',de(k).length&&'con'].filter(Boolean).join(' '),onclick:()=>{sel=d;vista=new Date(y,m,1);pintar()}}));
+  }
+  const cr=E('div',null,{id:'crono'}),todos=de(clave(sel)),con=todos.filter(o=>o.v.hora),sin=todos.filter(o=>!o.v.hora);
+  cr.append(E('h3',mayus(fecha(sel,{weekday:'long',day:'numeric',month:'long'}))));
+  const horas=con.map(o=>+o.v.hora.slice(0,2));
+  for(let h=Math.min(7,...horas);h<=Math.max(22,...horas);h++){
+    const f=E('div',null,{className:'hfila'}),hh=String(h).padStart(2,'0')+':00',ul=E('ul');
+    for(const o of con.filter(o=>+o.v.hora.slice(0,2)===h))ul.append(item(o.t,o.id,o.v));
+    f.append(E('button',hh,{type:'button',title:'Agregar a las '+hh,onclick:()=>{$('fe').querySelector('[name=hora]').value=hh;$('ie').focus()}}),ul);cr.append(f);
+  }
+  const libre=E('ul',null,{className:'libre'});for(const o of sin)libre.append(item(o.t,o.id,o.v));
+  cr.append(E('h3','Sin hora'),sin.length?libre:E('p','Nada sin hora para este día.',{className:'vacio'}));
+  c.replaceChildren(mini,cr);
+}
+const antes=pintar;
+pintar=()=>{
+  antes();dia();
+  const k=clave(hoy),ev=Object.entries(datos.eventos).filter(([,v])=>v.dia===k);
+  if(ev.length){const t=$('todo');if(!t.querySelector('input[type=checkbox]'))t.replaceChildren();for(const [id,v] of ev)t.append(item('eventos',id,v))}
+  const caja=$('aros'),mover=caja.querySelector(':scope>.mover'),wd=(hoy.getDay()+6)%7;
+  const hs=Object.entries(datos.habitos).filter(([,h])=>(h.dow||[0,1,2,3,4,5,6]).includes(wd)),hechos=hs.filter(([,h])=>(h.dias||[]).includes(k)).length,p=hs.length?Math.round(hechos/hs.length*100):0;
+  const aro=E('div',null,{className:'aro'});aro.style.background=`conic-gradient(var(--rose) ${p}%,var(--line) 0)`;aro.append(E('span',p+'%'));
+  const ul=E('ul');ul.style.textAlign='left';
+  for(const [id,h] of hs){const li=E('li'),ch=E('input',null,{type:'checkbox',checked:(h.dias||[]).includes(k),ariaLabel:h.texto});ch.onchange=()=>guardar('habitos',id,{...h,dias:ch.checked?[...(h.dias||[]),k]:(h.dias||[]).filter(d=>d!==k)});li.append(ch,E('span',h.texto));ul.append(li)}
+  caja.replaceChildren(E('h2','Hábitos de hoy'),aro,E('p',hs.length?(hs.length-hechos?`Te faltan ${hs.length-hechos} de ${hs.length}.`:'¡Listos los de hoy!'):'No tenés hábitos para hoy.'),ul,...(mover?[mover]:[]));
+};
+pintar();
+})();
+</script>
 </body>
 </html>
