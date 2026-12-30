@@ -1151,17 +1151,17 @@ const CLIENT='544984090810-eq7amaojqoon9a9nttg6v64rn3f669qa.apps.googleuserconte
 const API='https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
 let token=null,cliente=null,ocupado=false,otra=false,espera=0;
-try{const t=JSON.parse(localStorage.getItem('planner-google'));if(t?.vence>Date.now())token=t}catch(e){}
+try{const t=JSON.parse(localStorage.getItem('planner-google2'));if(t?.vence>Date.now())token=t}catch(e){}
 const base=guardar,msg=E('small'),botones=[];
 const decir=t=>{msg.textContent=t};
 function marcar(){for(const b of botones)b.textContent=token?'🔄 Sincronizar Google Calendar':'Conectar Google Calendar'}
-const olvidar=()=>{token=null;try{localStorage.removeItem('planner-google')}catch(e){}marcar()};
+const olvidar=()=>{token=null;try{localStorage.removeItem('planner-google2')}catch(e){}marcar()};
 function conectar(){
   if(token&&token.vence>Date.now())return sincronizar();
   if(!window.google?.accounts)return decir('Google todavía está cargando. Probá de nuevo en unos segundos.');
-  cliente??=google.accounts.oauth2.initTokenClient({client_id:CLIENT,scope:'https://www.googleapis.com/auth/calendar.events',callback:r=>{
+  cliente??=google.accounts.oauth2.initTokenClient({client_id:CLIENT,scope:'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks',callback:r=>{
     if(!r.access_token)return decir('No se dio el permiso.');
-    token={clave:r.access_token,vence:Date.now()+(r.expires_in-60)*1000};try{localStorage.setItem('planner-google',JSON.stringify(token))}catch(e){}marcar();sincronizar();
+    token={clave:r.access_token,vence:Date.now()+(r.expires_in-60)*1000};try{localStorage.setItem('planner-google2',JSON.stringify(token))}catch(e){}marcar();sincronizar();
   },error_callback:()=>decir('No se abrió la ventana de Google. Probá desde el navegador.')});
   cliente.requestAccessToken();
 }
@@ -1195,20 +1195,62 @@ function deGoogle(g,previo){
   v.gh=huella(v);return v;
 }
 const listoDatos=()=>!document.querySelector('#ft button')?.disabled;
+const TAPI='https://tasks.googleapis.com/tasks/v1/lists/@default/tasks';
+async function tapi(ruta,metodo='GET',cuerpo){
+  const r=await fetch(TAPI+ruta,{method:metodo,headers:{Authorization:'Bearer '+token.clave,'Content-Type':'application/json'},body:cuerpo&&JSON.stringify(cuerpo)});
+  if(r.status===401){olvidar();throw new Error('sesion')}
+  if(r.status===403)throw new Error('tareas');
+  if(metodo==='DELETE'&&(r.ok||r.status===404))return{};
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+const hT=v=>JSON.stringify([v.texto,v.dia||'',v.hora||'',!!v.hecha]);
+const aTarea=v=>({title:(v.hora?v.hora+' · ':'')+v.texto,status:v.hecha?'completed':'needsAction',due:v.dia?isoD(fechaDe(v.dia))+'T00:00:00.000Z':null});
+function deTarea(g,previo){
+  const m=/^(\d\d:\d\d) · (.*)$/.exec(g.title||''),v={...previo,texto:m?m[2]:g.title||'(Sin título)',hora:m?m[1]:'',hecha:g.status==='completed',tid:g.id,tup:g.updated};
+  if(g.due){const [a,me,d]=g.due.slice(0,10).split('-').map(Number);v.dia=clave(new Date(a,me-1,d))}else delete v.dia;
+  v.th=hT(v);return v;
+}
+async function tareasGoogle(){
+  let fallos=0;
+  const cola=datos.config.tborrar?.ids||[],quedan=[];
+  for(const g of cola)try{await tapi('/'+g,'DELETE')}catch(e){if(e.message==='tareas')throw e;quedan.push(g)}
+  if(cola.length)await base('config','tborrar',{ids:quedan});
+  const remotas=[];let pag='';
+  do{const r=await tapi(`?maxResults=100&showCompleted=true&showHidden=true&showDeleted=true${pag?'&pageToken='+pag:''}`);remotas.push(...r.items||[]);pag=r.nextPageToken||''}while(pag);
+  // las tareas que antes se habían pasado como eventos se convierten en tareas
+  for(const [id,v] of Object.entries(datos.tareas))if(v.gid)try{await api('/'+encodeURIComponent(v.gid),'DELETE');const n={...v};delete n.gid;delete n.gh;delete n.gup;await base('tareas',id,n)}catch(e){fallos++}
+  const porT=new Map(Object.entries(datos.tareas).filter(([,v])=>v.tid).map(([id,v])=>[v.tid,id]));
+  for(const g of remotas)try{
+    if(cola.includes(g.id))continue;
+    const id=porT.get(g.id);
+    if(!id){if(!g.deleted&&g.status!=='completed'&&g.title)await base('tareas','gt'+g.id.replace(/[^\w]/g,''),deTarea(g));continue}
+    const v=datos.tareas[id];
+    if(g.deleted)await base('tareas',id,null);
+    else if(hT(v)===v.th&&g.updated!==v.tup)await base('tareas',id,deTarea(g,v));
+  }catch(e){fallos++}
+  for(const [id,v] of Object.entries(datos.tareas))try{
+    if(v.gid)continue;
+    if(v.tid){if(hT(v)!==v.th){const r=await tapi('/'+v.tid,'PATCH',aTarea(v));await base('tareas',id,{...v,tup:r.updated,th:hT(v)})}}
+    else if(v.dia&&!v.hecha){const r=await tapi('','POST',aTarea(v));await base('tareas',id,{...v,tid:r.id,tup:r.updated,th:hT(v)})}
+  }catch(e){fallos++}
+  return fallos;
+}
 async function sincronizar(){
   if(!token||token.vence<Date.now()){olvidar();return}
   if(!listoDatos())return void setTimeout(sincronizar,2000);
   if(ocupado){otra=true;return}ocupado=true;decir('Sincronizando…');let fallos=0;
   try{
+    fallos+=await tareasGoogle();
     const cola=datos.config.gborrar?.ids||[],quedan=[];
     for(const g of cola)try{await api('/'+encodeURIComponent(g),'DELETE')}catch(e){quedan.push(g)}
     if(cola.length)await base('config','gborrar',{ids:quedan});
     const desde=new Date(Date.now()-30*864e5),hasta=new Date(Date.now()+400*864e5),remotos=[];let pag='';
     do{const r=await api(`?singleEvents=true&showDeleted=true&maxResults=2500&timeMin=${desde.toISOString()}&timeMax=${hasta.toISOString()}${pag?'&pageToken='+pag:''}`);remotos.push(...r.items||[]);pag=r.nextPageToken||''}while(pag);
-    const locales=()=>['eventos','tareas'].flatMap(t=>Object.entries(datos[t]).map(([id,v])=>({t,id,v})));
+    const locales=()=>['eventos'].flatMap(t=>Object.entries(datos[t]).map(([id,v])=>({t,id,v})));
     const porG=new Map(locales().filter(o=>o.v.gid).map(o=>[o.v.gid,o])),vistos=new Set();
     for(const g of remotos)try{
-      if(cola.includes(g.id))continue;
+      if(cola.includes(g.id)||g.extendedProperties?.private?.planner?.startsWith('tareas:'))continue;
       let o=porG.get(g.id);
       if(!o){const [t,id]=(g.extendedProperties?.private?.planner||'').split(':');if(datos[t]?.[id]&&!datos[t][id].gid)o={t,id,v:datos[t][id],nuevo:true}}
       if(g.status==='cancelled'){if(o&&!o.nuevo)await base(o.t,o.id,null);continue}
@@ -1224,14 +1266,16 @@ async function sincronizar(){
       }else if(v.dia&&fechaDe(v.dia)>=desde&&fechaDe(v.dia)<=hasta){const r=await api('','POST',aGoogle(t,id,v));await base(t,id,{...v,gid:r.id,gup:r.updated,gh:huella(v)})}
     }catch(e){fallos++}
     decir(fallos?`Sincronizado, pero ${fallos} actividades no se pudieron pasar.`:'Google Calendar sincronizado.');
-  }catch(e){decir(e.message==='sesion'?'Tocá “Conectar” para volver a entrar a Google.':'No se pudo sincronizar con Google. Probá de nuevo.')}
+  }catch(e){decir(e.message==='tareas'?'Falta activar Google Tasks API o dar el permiso de tareas.':e.message==='sesion'?'Tocá “Conectar” para volver a entrar a Google.':'No se pudo sincronizar con Google. Probá de nuevo.')}
   finally{ocupado=false;if(otra){otra=false;sincronizar()}}
 }
 const pronto=()=>{clearTimeout(espera);if(token)espera=setTimeout(sincronizar,1500)};
 guardar=async(t,id,v)=>{
   const gid=!v&&(t==='eventos'||t==='tareas')?datos[t][id]?.gid:null;
+  const tid=!v&&t==='tareas'?datos[t][id]?.tid:null;
   const ok=await base(t,id,v);
   if(ok!==false&&gid)await base('config','gborrar',{ids:[...(datos.config.gborrar?.ids||[]),gid]});
+  if(ok!==false&&tid)await base('config','tborrar',{ids:[...(datos.config.tborrar?.ids||[]),tid]});
   if(t==='eventos'||t==='tareas')pronto();
   return ok;
 };
@@ -1265,7 +1309,7 @@ guardar=async(t,id,v)=>{
   if(await base(t,id,uno)===false)return false;
   for(let k=1;k<{d:30,s:26,m:12}[modo];k++){
     const f=modo==='m'?new Date(a,m-1+k,Math.min(d,new Date(a,m+k,0).getDate())):new Date(a,m-1,d+k*(modo==='s'?7:1)),c={...uno,dia:clave(f),hecha:false};
-    delete c.gid;delete c.gh;delete c.gup;if(await base(t,nuevo(),c)===false)break;
+    delete c.gid;delete c.gh;delete c.gup;delete c.tid;delete c.th;delete c.tup;if(await base(t,nuevo(),c)===false)break;
   }
   return true;
 };
