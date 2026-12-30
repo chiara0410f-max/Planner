@@ -357,7 +357,7 @@ for(const [f,i,tipo] of [['fe','ie','eventos'],['ft','it','tareas'],['fh','ih','
   $(i).value='';
 };
 function ruta(){
-  const links=[...$('menu').querySelectorAll('a')];
+  const links=[...$('menu').querySelectorAll('a:not(#editmenu)')];
   const a=links.find(l=>l.hash===location.hash)||links[0];
   links.forEach(l=>l===a?l.setAttribute('aria-current','page'):l.removeAttribute('aria-current'));
   const v=a.hash.slice(1),partes=[...document.querySelectorAll('[data-v]')];
@@ -1070,8 +1070,8 @@ const cambiar=(lista,k,p)=>{const i=lista.indexOf(k),j=i+p;if(j<0||j>=lista.leng
 const bot=(t,nombre,fn)=>E('button',t,{type:'button',title:nombre,ariaLabel:nombre,onclick:fn});
 
 document.querySelector('#temas').closest('section').append(E('h3','Orden del menú'),E('ul',null,{id:'orden-menu'}));
-const links=()=>[...$('menu').querySelectorAll('a')];
-const movibles=links().map(a=>a.hash).filter(h=>h!=='#inicio'&&h!=='#ajustes');
+const links=()=>[...$('menu').querySelectorAll('a:not(#editmenu)')];
+const movibles=()=>links().map(a=>a.hash).filter(h=>h!=='#inicio'&&h!=='#ajustes');
 function aplicar(){
   const orden=ordenar(cfg().inicio,Object.keys(B)),anchos=cfg().ancho||{};
   orden.forEach((k,i)=>{
@@ -1081,7 +1081,7 @@ function aplicar(){
     m.append(bot('↑','Mover antes',()=>mover(-1)),bot('↓','Mover después',()=>mover(1)),bot(el.classList.contains('completo')?'Achicar':'Agrandar','Cambiar tamaño',()=>guardarOrden({ancho:{...anchos,[k]:!el.classList.contains('completo')}})));
     el.append(m);
   });
-  const menu=ordenar(cfg().menu,movibles),mapa=Object.fromEntries(links().map(a=>[a.hash,a])),actual=links().map(a=>a.hash),nuevo=['#inicio',...menu,'#ajustes'];
+  const menu=ordenar(cfg().menu,movibles()),mapa=Object.fromEntries(links().map(a=>[a.hash,a])),actual=links().map(a=>a.hash),nuevo=['#inicio',...menu,'#ajustes'];
   if(actual.join()!==nuevo.join())nuevo.forEach(h=>$('menu').append(mapa[h]));
   $('orden-menu').replaceChildren(...menu.map(h=>{const li=E('li'),mover=p=>{const n=cambiar([...menu],h,p);if(n)guardarOrden({menu:n})},n=mapa[h].textContent;li.append(E('span',n),bot('↑','Subir '+n,()=>mover(-1)),bot('↓','Bajar '+n,()=>mover(1)));return li}));
 }
@@ -1390,7 +1390,7 @@ function visibilidad(){
   const o=datos.config.ocultos?.lista||[];
   estilo.textContent=o.map(k=>k[0]==='#'?`#menu a[href="${k}"]{display:none}`:BL[k]?`#bloques>${BL[k][1]}{display:none!important}`:'').join('');
   const fila=(titulo,pares)=>{const d=E('div',null,{className:'chips'});for(const [k,n] of pares){const b=E('button',n,{type:'button',onclick:()=>G('config','ocultos',{lista:o.includes(k)?o.filter(x=>x!==k):[...o,k]})});b.setAttribute('aria-pressed',!o.includes(k));d.append(b)}return[E('small',titulo),d]};
-  vis.replaceChildren(...fila('Menú',[...$('menu').querySelectorAll('a')].filter(a=>a.hash!=='#inicio'&&a.hash!=='#ajustes').map(a=>[a.hash,a.textContent])),...fila('Inicio',Object.entries(BL).map(([k,v])=>[k,v[0]])));
+  vis.replaceChildren(...fila('Menú',[...$('menu').querySelectorAll('a:not(#editmenu)')].filter(a=>a.hash!=='#inicio'&&a.hash!=='#ajustes').map(a=>[a.hash,a.textContent])),...fila('Inicio',Object.entries(BL).map(([k,v])=>[k,v[0]])));
 }
 
 /* Categorías editables con los colores de Google */
@@ -1453,6 +1453,85 @@ pintar=()=>{
   categorias();verAreas();visibilidad();vocab();
 };
 pintar();
+})();
+</script>
+<script>
+(()=>{
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
+const G=(t,id,v)=>guardar&&guardar(t,id,v);
+document.head.insertAdjacentHTML('beforeend','<style>.accesos{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.accesos span{display:flex;border:1px solid var(--line);border-radius:99px;background:var(--blush)}.accesos a{color:var(--ink);text-decoration:none;padding:7px 4px 7px 14px}.accesos button{padding:4px 10px}.nom{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.nom input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px}#editmenu{opacity:.8;font-size:.85rem}</style>');
+
+/* Menú: cambiar nombres */
+const links=[...$('menu').querySelectorAll('a')],original=Object.fromEntries(links.map(a=>[a.hash,a.textContent]));
+const caja=$('orden-menu'),nom=E('div',null,{className:'nom'});
+caja.before(E('p','Cambiá un nombre y tocá fuera del casillero. Si lo dejás vacío, vuelve el original.',{className:'vacio'}),nom);
+const editar=E('a','✏️ Editar menú',{href:'#ajustes',id:'editmenu'});
+editar.onclick=()=>setTimeout(()=>nom.scrollIntoView({behavior:'smooth',block:'center'}),100);
+caja.closest('section').querySelector('h2').after(E('small','Acá podés cambiar nombres, orden y qué apartados se ven.'));
+function nombres(){
+  const n=datos.config.nombres||{};
+  for(const a of links){const t=n[a.hash]||original[a.hash];if(a.textContent!==t)a.textContent=t}
+  if(nom.contains(document.activeElement))return;
+  nom.replaceChildren(...links.map(a=>{const i=E('input',null,{value:a.textContent,maxLength:30,ariaLabel:'Nombre de '+original[a.hash]});i.onchange=()=>{const x={...n};const v=i.value.trim();if(v&&v!==original[a.hash])x[a.hash]=v;else delete x[a.hash];i.blur();G('config','nombres',x)};return i}));
+}
+
+/* Facultad: accesos directos */
+const BASE=[{n:'Gmail',u:'https://mail.google.com'},{n:'Drive',u:'https://drive.google.com'}];
+const zona=E('div');$('fac').before(zona);
+let firma='';
+function accesos(){
+  const l=datos.facultad.links?.lista||BASE,f_=JSON.stringify(l);if(f_===firma)return;firma=f_;
+  const fila=E('div',null,{className:'accesos'});
+  l.forEach((x,i)=>{const s=E('span');s.append(E('a','🔗 '+x.n,{href:x.u,target:'_blank',rel:'noopener'}),E('button','×',{type:'button',ariaLabel:'Quitar '+x.n,onclick:()=>confirm('¿Quitar '+x.n+'?')&&G('facultad','links',{lista:l.filter((_,j)=>j!==i)})}));fila.append(s)});
+  const d=E('details'),f=E('form'),n=E('input',null,{placeholder:'Nombre (ej.: Aulas)',required:true}),u=E('input',null,{placeholder:'Link',required:true});
+  for(const i of [n,u])i.style.cssText='flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px';
+  f.style.flexWrap='wrap';f.append(n,u,E('button','Agregar',{className:'b'}));d.append(E('summary','+ Agregar link'),f);
+  f.onsubmit=async e=>{e.preventDefault();let url=u.value.trim();if(!/^https?:\/\//i.test(url))url='https://'+url;try{new URL(url)}catch(x){return estado('Ese link no parece válido.')}await G('facultad','links',{lista:[...l,{n:n.value.trim(),u:url}]})};
+  zona.replaceChildren(E('h3','Mis accesos'),fila,d);
+}
+const antes=pintar;
+pintar=()=>{antes();nombres();if(!editar.isConnected||editar!==$('menu').lastElementChild)$('menu').append(editar);accesos()};
+pintar();
+})();
+</script>
+<script>
+(()=>{
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
+const G=(id,v)=>guardar&&guardar('config',id,v);
+const nuevo=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+document.head.insertAdjacentHTML('beforeend','<style>.pg input[type=text],.pg textarea,#mispg input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px;min-width:0}.pg textarea{width:100%}.pg input[type=checkbox]{width:18px;height:18px}.pg button.b,#mispg button{border:1px solid var(--line)}#mispg li input{flex:1}</style>');
+const paginas=()=>datos.config.paginas?.lista||[];
+const gestor=E('div',null,{id:'mispg'}),ul=E('ul'),f=E('form'),n=E('input',null,{placeholder:'Nombre (ej.: Recetas, Viajes)',required:true,maxLength:30,ariaLabel:'Nombre del nuevo apartado'});
+n.style.flex=1;f.append(n,E('button','+ Crear apartado'));gestor.append(E('h3','Mis apartados'),ul,f);
+$('orden-menu').closest('section').querySelector('h2').after(gestor);
+f.onsubmit=async e=>{e.preventDefault();const nombre=n.value.trim();if(nombre&&await G('paginas',{lista:[...paginas(),{id:nuevo(),nombre}]})!==false)n.value=''};
+const firmas={};
+function dibujar(){
+  const l=paginas();
+  for(const a of $('menu').querySelectorAll('a[href^="#p-"]'))if(!l.some(p=>'#p-'+p.id===a.hash))a.remove();
+  for(const s of document.querySelectorAll('section.pg'))if(!l.some(p=>'p-'+p.id===s.dataset.v))s.remove();
+  for(const p of l){
+    let a=$('menu').querySelector(`a[href="#p-${p.id}"]`);
+    if(!a){a=E('a',p.nombre,{href:'#p-'+p.id});$('menu').querySelector('a[href="#ajustes"]').before(a)}
+    if(a.textContent!==p.nombre)a.textContent=p.nombre;
+    let s=document.querySelector(`section.pg[data-v="p-${p.id}"]`);
+    if(!s){s=E('section',null,{className:'pg',hidden:true});s.dataset.v='p-'+p.id;$('pronto').before(s);delete firmas[p.id]}
+    const d=datos.config['pg'+p.id]||{},items=d.items||[],fi=JSON.stringify([p.nombre,d]);
+    if(firmas[p.id]===fi)continue;firmas[p.id]=fi;
+    const poner=x=>G('pg'+p.id,{...(datos.config['pg'+p.id]||{}),...x}),lista_=E('ul'),form=E('form'),t=E('input',null,{type:'text',placeholder:'Agregar a la lista (texto o link)',required:true});
+    items.forEach((it,i)=>{const li=E('li',null,{className:it.ok?'done':''}),c=E('input',null,{type:'checkbox',checked:!!it.ok,ariaLabel:it.t});c.onchange=()=>poner({items:items.map((o,j)=>j===i?{...o,ok:c.checked}:o)});
+      const txt=E('span');txt.append(/^https?:\/\/\S+$/.test(it.t)?E('a',it.t,{href:it.t,target:'_blank',rel:'noopener'}):it.t);
+      li.append(c,txt,E('button','×',{type:'button',ariaLabel:'Borrar '+it.t,onclick:()=>poner({items:items.filter((_,j)=>j!==i)})}));lista_.append(li)});
+    t.style.flex=1;form.append(t,E('button','Agregar',{className:'b'}));form.onsubmit=e=>{e.preventDefault();poner({items:[...items,{t:t.value.trim()}]})};
+    const notas=E('textarea',null,{rows:6,value:d.notas||'',placeholder:'Notas',ariaLabel:'Notas'});notas.onchange=()=>poner({notas:notas.value});
+    s.replaceChildren(E('h2',p.nombre),E('h3','Lista'),form,lista_,E('h3','Notas'),notas,E('small','Las notas se guardan al tocar fuera del casillero.'));
+  }
+  if(!gestor.contains(document.activeElement)||document.activeElement===n)ul.replaceChildren(...l.map(p=>{const li=E('li'),i=E('input',null,{value:p.nombre,maxLength:30,ariaLabel:'Editar nombre de '+p.nombre});i.onchange=()=>{const v=i.value.trim();i.blur();if(v)G('paginas',{lista:paginas().map(o=>o.id===p.id?{...o,nombre:v}:o)})};
+    li.append(i,E('button','Borrar',{type:'button',onclick:async()=>{if(!confirm(`¿Borrar “${p.nombre}” y todo lo que tiene?`))return;await G('paginas',{lista:paginas().filter(o=>o.id!==p.id)});await G('pg'+p.id,null)}}));return li}));
+}
+const antes=pintar;let previas='';
+pintar=()=>{dibujar();antes();const k=paginas().map(p=>p.id).join();if(k!==previas){previas=k;ruta();antes()}};
+pintar();ruta();
 })();
 </script>
 </body>
