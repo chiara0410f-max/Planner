@@ -122,7 +122,7 @@ li.compra{flex-wrap:wrap}li.compra>strong{flex:1;min-width:0}li.compra>progress{
 <h3 id="dia"></h3><ul id="eventos"></ul>
 <form id="fe"><input type="text" id="ie" aria-label="Nuevo evento" placeholder="Agregar evento" maxlength="200"><input type="color" id="ec" aria-label="Color" value="#b4657b"><button disabled>Agregar</button></form>
 </section>
-<section data-v="habitos"><h2>Mis hábitos</h2><p class="vacio">Marcá los que cumpliste hoy.</p><form id="fh"><input type="text" id="ih" aria-label="Nuevo hábito" placeholder="Nuevo hábito" maxlength="100"><button disabled>Agregar</button></form><ul id="habitos"></ul><h3>Cumplimiento (últimas 4 semanas)</h3><div id="grafica"></div></section>
+<section data-v="habitos"><h2>Mis hábitos</h2><p class="vacio">Marcá los que cumpliste hoy.</p><form id="fh"><input type="text" id="ih" aria-label="Nuevo hábito" placeholder="Nuevo hábito" maxlength="100"><button disabled>Agregar</button></form><ul id="habitos"></ul><h3>Cómo voy</h3><div id="grafica"></div></section>
 <div data-v="inicio"><button id="copia" hidden style="border:1px solid var(--rose)">Descargar copia de seguridad</button> <label style="cursor:pointer;text-decoration:underline">Restaurar copia<input type="file" id="subir" accept=".json" hidden></label></div>
 <section data-v="biblioteca"><h2>Mi biblioteca</h2><p class="vacio" id="cuenta"></p><div id="filtros"></div><div id="vistas"></div>
 <form id="fl" style="flex-wrap:wrap"><input type="text" id="il" aria-label="Título" placeholder="Título del libro" maxlength="200"><input type="text" id="ia" aria-label="Autor" placeholder="Autor" maxlength="100"><button disabled>Agregar</button></form>
@@ -604,7 +604,7 @@ function portada(id,texto,abrir,c){
   img.style.background=x?`url(${x}) center/cover`:`linear-gradient(135deg,${c||'var(--blush)'},var(--card))`;b.append(img,E('strong',texto));
   const l=E('label','Cambiar imagen'),i=E('input',null,{type:'file',accept:'image/*',hidden:true});l.append(i);
   i.onchange=async()=>{try{const im=await createImageBitmap(i.files[0]),k=Math.min(1,700/im.width),cv=E('canvas',null,{width:im.width*k,height:im.height*k});cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);await G('i'+id,{src:cv.toDataURL('image/jpeg',.8)})}catch(e){estado('No se pudo usar esa imagen.')}};
-  caja.append(b,l);return caja;
+  caja.append(b,l);if(x){const q=E('button','Quitar imagen',{type:'button',onclick:()=>G('i'+id,null)});q.style.cssText='font-size:.75rem;color:var(--soft);text-align:left;padding:0 12px 8px';caja.append(q)}return caja;
 }
 async function nube(caja,id,titulo='Mis apuntes'){
   const ul=E('ul'),inp=E('input',null,{type:'file',multiple:true}),msg=E('small','Cargando archivos…');
@@ -1061,7 +1061,7 @@ const zona=E('div',null,{id:'bloques'});zona.dataset.v='inicio';
 const boton=E('button','↕ Organizar inicio',{type:'button',id:'organizar'});boton.dataset.v='inicio';
 boton.onclick=()=>{const si=zona.classList.toggle('editando');boton.textContent=si?'✓ Listo':'↕ Organizar inicio'};
 stats.before(boton,zona);
-for(const el of Object.values(B)){el.removeAttribute('data-v');zona.append(el)}
+for(const el of Object.values(B)){el.removeAttribute('data-v');el.hidden=false;zona.append(el)}
 viejos.forEach(v=>v.remove());
 const cfg=()=>datos.config.orden||{};
 const guardarOrden=c=>guardar&&guardar('config','orden',{...cfg(),...c});
@@ -1320,6 +1320,37 @@ function lomos(){
 }
 const antesV=vistas;vistas=()=>{antesV();lomos()};
 const antesP=pintar;pintar=()=>{antesP();habitos()};pintar();
+})();
+</script>
+<script>
+(()=>{
+const E=(t,texto,p={})=>{const e=document.createElement(t);if(texto!=null)e.textContent=texto;return Object.assign(e,p)};
+document.head.insertAdjacentHTML('beforeend','<style>.gcols{display:flex;gap:6px;align-items:flex-end;height:170px;margin:10px 0}.gcols>div{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.7rem}.gcols i{display:block;width:100%;max-width:38px;border-radius:8px 8px 3px 3px;background:var(--rose)}</style>');
+const TODOS=[0,1,2,3,4,5,6];
+const lunes=w=>{const h=new Date();return new Date(h.getFullYear(),h.getMonth(),h.getDate()-(h.getDay()+6)%7-7*w)};
+const hechas=(h,w)=>TODOS.filter(i=>{const d=lunes(w);d.setDate(d.getDate()+i);return(h.dias||[]).includes(clave(d))}).length;
+const pct=(hs,w)=>{let m=0,v=0;for(const h of hs){const meta=(h.dow||TODOS).length;m+=meta;v+=Math.min(meta,hechas(h,w))}return m?Math.round(v/m*100):0};
+function delDia(){
+  const caja=$('aros'),mover=caja.querySelector(':scope>.mover'),k=clave(new Date()),wd=(new Date().getDay()+6)%7;
+  const hs=Object.entries(datos.habitos).filter(([,h])=>{
+    if((h.dias||[]).includes(k))return true;
+    const plan=h.dow||TODOS,n=hechas(h,0);
+    return n<plan.length&&(plan.includes(wd)||n<plan.filter(i=>i<wd).length);
+  });
+  const ok=hs.filter(([,h])=>(h.dias||[]).includes(k)).length,p=hs.length?Math.round(ok/hs.length*100):0;
+  const aro=E('div',null,{className:'aro'});aro.style.background=`conic-gradient(var(--rose) ${p}%,var(--line) 0)`;aro.append(E('span',p+'%'));
+  const ul=E('ul');ul.style.textAlign='left';
+  for(const [id,h] of hs){const li=E('li'),c=E('input',null,{type:'checkbox',checked:(h.dias||[]).includes(k),ariaLabel:h.texto});c.onchange=()=>guardar('habitos',id,{...h,dias:c.checked?[...(h.dias||[]),k]:h.dias.filter(x=>x!==k)});li.append(c,E('span',h.texto));ul.append(li)}
+  caja.replaceChildren(E('h2','Hábitos de hoy'),aro,E('p',hs.length?(ok<hs.length?`Te faltan ${hs.length-ok} de ${hs.length}.`:'¡Listos los de hoy!'):'No tenés hábitos pendientes hoy.'),ul,...(mover?[mover]:[]));
+}
+function grafica(){
+  const hs=Object.values(datos.habitos),g=$('grafica'),cols=E('div',null,{className:'gcols'});
+  for(let w=7;w>=0;w--){const p=pct(hs,w),d=lunes(w),c=E('div'),b=E('i');b.style.height=p*.75+'%';b.style.minHeight='3px';c.append(E('small',p+'%'),b,E('small',d.getDate()+'/'+(d.getMonth()+1)));cols.append(c)}
+  const dif=pct(hs,0)-pct(hs,1);
+  g.replaceChildren(E('p',`Esta semana vas en ${pct(hs,0)} % (${dif>=0?'+':''}${dif} puntos frente a la anterior).`),cols,E('small','Cada barra es una semana; debajo figura el lunes en que empezó.'));
+  for(const h of hs){const meta=(h.dow||TODOS).length;let v=0;for(let w=0;w<4;w++)v+=Math.min(meta,hechas(h,w));const p=meta?Math.round(v/(meta*4)*100):0,f=E('p',`${h.texto}: ${p} % en las últimas 4 semanas`),b=E('progress',null,{max:100,value:p});b.style.cssText='width:100%;accent-color:var(--rose)';f.append(b);g.append(f)}
+}
+const antes=pintar;pintar=()=>{antes();delDia();grafica()};pintar();
 })();
 </script>
 </body>
